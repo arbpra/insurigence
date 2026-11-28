@@ -15,6 +15,7 @@ import type { PermissionKey } from './permission-catalogue';
 import { recordAudit } from './audit';
 import { classifyPendingBilling } from './billing-capture';
 import { SERVICE_CATEGORY_LABELS } from './billing';
+import { PLAN_LIMITS } from './plan-view';
 import { AMS_SYSTEM_LABELS, looksLikeCredential } from './profile';
 import { authorisedManagers, isAuthorisedManager } from './supervision';
 import { BILLING_UNCLASSIFIED, CLOSED_STATUSES } from './task-filters';
@@ -148,6 +149,10 @@ export async function getAgencySetup(db: Db, scope: DeskScope, agencyId: string)
       // The notes record what was agreed, so they go with the price.
       monthlyPriceCents: !prices || agency.deskPlan.monthlyPriceCents === null ? null : Number(agency.deskPlan.monthlyPriceCents),
       managedAccountsOverride: agency.deskPlan.managedAccountsOverride,
+      monthlyCreditsOverride: agency.deskPlan.monthlyCreditsOverride,
+      maxCreditBalanceOverride: agency.deskPlan.maxCreditBalanceOverride,
+      // The agreed fee is a price: 0 = waived.
+      implementationFeeCents: !prices || agency.deskPlan.implementationFeeCents === null ? null : Number(agency.deskPlan.implementationFeeCents),
       notes: prices ? agency.deskPlan.notes : null,
       overrides: agency.deskPlan.allowanceOverrides,
     },
@@ -157,6 +162,8 @@ export async function getAgencySetup(db: Db, scope: DeskScope, agencyId: string)
       plans: plans.map((p) => ({
         id: p.id, name: p.name, monthlyPriceCents: prices ? Number(p.monthlyPriceCents) : null, priceIsStartingAt: p.priceIsStartingAt,
         managedAccounts: p.managedAccounts, isActive: p.isActive, allowances: p.allowances,
+        monthlyCredits: p.monthlyCredits, maxCreditBalance: p.maxCreditBalance,
+        implementationFeeCents: prices && p.implementationFeeCents !== null ? Number(p.implementationFeeCents) : null,
       })),
     },
   };
@@ -194,6 +201,11 @@ export interface PlanInput {
   startsOn: string;
   monthlyPriceCents?: number | null;
   managedAccountsOverride?: number | null;
+  /** Module 54: the agency's own credits; null = the plan's. */
+  monthlyCreditsOverride?: number | null;
+  maxCreditBalanceOverride?: number | null;
+  /** The agreed implementation fee; 0 = waived, null = the plan's. */
+  implementationFeeCents?: number | null;
   notes?: string | null;
   /** The whole set: a category left out uses the plan's allowance. monthlyUnits null = unlimited. */
   overrides?: { category: ServiceCategory; monthlyUnits: number | null }[];
@@ -250,6 +262,7 @@ function parseOverrides(value: unknown): { category: ServiceCategory; monthlyUni
   const seen = new Set<string>();
   return value.map((row) => {
     const { category, monthlyUnits } = (row ?? {}) as { category?: unknown; monthlyUnits?: unknown };
+    if (category === 'REMARKETING') throw bad('Remarketing is counted in credits: set the agency\'s monthly credits instead.');
     if (!CATEGORIES.includes(category as ServiceCategory)) throw bad('Unknown service category in allowance overrides.');
     if (seen.has(category as string)) throw bad('Each service category can have only one allowance override.');
     seen.add(category as string);
@@ -365,7 +378,7 @@ export async function updateAgencySetup(
   if (input.plan) {
     const p = input.plan;
     if (!isObjectId(p.planId)) throw bad('Choose a plan.');
-    const plan = await db.deskPlan.findUnique({ where: { id: p.planId }, select: { isActive: true, priceIsStartingAt: true } });
+    const plan = await db.deskPlan.findUnique({ where: { id: p.planId }, select: { isActive: true, priceIsStartingAt: true, monthlyCredits: true, maxCreditBalance: true } });
     if (!plan) throw bad('Choose a plan.');
     if (!plan.isActive && p.planId !== current.deskPlan?.planId) throw bad('That plan is no longer offered.');
     const price = wholeNumber(p.monthlyPriceCents, 'Monthly price', MAX_PRICE_CENTS);
@@ -375,8 +388,14 @@ export async function updateAgencySetup(
       startsOn: parseDay(p.startsOn),
       monthlyPriceCents: price === null ? null : BigInt(price),
       managedAccountsOverride: wholeNumber(p.managedAccountsOverride, 'Managed accounts', MAX_UNITS),
+      monthlyCreditsOverride: wholeNumber(p.monthlyCreditsOverride, 'Monthly credits', PLAN_LIMITS.credits),
+      maxCreditBalanceOverride: wholeNumber(p.maxCreditBalanceOverride, 'Maximum credit balance', PLAN_LIMITS.credits),
+      implementationFeeCents: ((fee) => (fee === null ? null : BigInt(fee)))(wholeNumber(p.implementationFeeCents, 'Implementation fee', MAX_PRICE_CENTS)),
       notes: noCredential(optionalText(p.notes, 'Plan notes', 1000)),
     };
+    const credits = planData.monthlyCreditsOverride ?? plan.monthlyCredits;
+    const cap = planData.maxCreditBalanceOverride ?? plan.maxCreditBalance;
+    if (credits !== null && cap !== null && cap < credits) throw bad('The maximum credit balance can\'t be lower than the monthly credits.');
     overrides = parseOverrides(p.overrides);
     if (samePlan(current.deskPlan, planData, overrides)) {
       planData = null;
@@ -461,7 +480,11 @@ export async function updateAgencySetup(
 }
 
 function samePlan(
-  stored: { planId: string; startsOn: Date; monthlyPriceCents: bigint | null; managedAccountsOverride: number | null; notes: string | null; allowanceOverrides: { category: ServiceCategory; monthlyUnits: number | null }[] } | null,
+  stored: {
+    planId: string; startsOn: Date; monthlyPriceCents: bigint | null; managedAccountsOverride: number | null; notes: string | null;
+    monthlyCreditsOverride: number | null; maxCreditBalanceOverride: number | null; implementationFeeCents: bigint | null;
+    allowanceOverrides: { category: ServiceCategory; monthlyUnits: number | null }[];
+  } | null,
   next: Omit<Prisma.AgencyDeskPlanUncheckedCreateInput, 'agencyId'>,
   overrides: { category: ServiceCategory; monthlyUnits: number | null }[]
 ): boolean {
@@ -472,6 +495,9 @@ function samePlan(
     && stored.startsOn.getTime() === (next.startsOn as Date).getTime()
     && stored.monthlyPriceCents === (next.monthlyPriceCents ?? null)
     && stored.managedAccountsOverride === (next.managedAccountsOverride ?? null)
+    && (stored.monthlyCreditsOverride ?? null) === (next.monthlyCreditsOverride ?? null)
+    && (stored.maxCreditBalanceOverride ?? null) === (next.maxCreditBalanceOverride ?? null)
+    && (stored.implementationFeeCents ?? null) === (next.implementationFeeCents ?? null)
     && (stored.notes ?? null) === (next.notes ?? null)
     && units(stored.allowanceOverrides) === units(overrides);
 }

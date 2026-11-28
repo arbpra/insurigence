@@ -7,10 +7,12 @@ import type { AmsSystem, ServiceCategory } from '@prisma/client';
 import { AMS_SYSTEM_LABELS } from '@/lib/desk/profile';
 import { SERVICE_CATEGORY_LABELS } from '@/lib/desk/billing';
 import type { AgencySetupView } from '@/lib/desk/agency-setup';
+import { PLAN_CATEGORIES } from '@/lib/desk/plan-view';
 
 const INPUT = 'w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white';
 const LABEL = 'block text-sm font-medium text-slate-700 mb-1';
-const CATEGORIES = Object.keys(SERVICE_CATEGORY_LABELS) as ServiceCategory[];
+// Remarketing is counted in credits (Module 54), set below the allowances.
+const CATEGORIES = PLAN_CATEGORIES;
 
 const money = (cents: number) => `$${(cents / 100).toLocaleString('en-US')}`;
 const today = () => new Date().toISOString().slice(0, 10);
@@ -30,6 +32,9 @@ interface FormState {
   startsOn: string;
   price: string;
   managedAccounts: string;
+  credits: string;
+  creditCap: string;
+  fee: string;
   notes: string;
   overrides: Record<ServiceCategory, OverrideChoice>;
 }
@@ -54,6 +59,9 @@ function toForm(s: AgencySetupView): FormState {
     startsOn: s.plan?.startsOn ?? today(),
     price: s.plan?.monthlyPriceCents != null ? String(s.plan.monthlyPriceCents / 100) : '',
     managedAccounts: s.plan?.managedAccountsOverride != null ? String(s.plan.managedAccountsOverride) : '',
+    credits: s.plan?.monthlyCreditsOverride != null ? String(s.plan.monthlyCreditsOverride) : '',
+    creditCap: s.plan?.maxCreditBalanceOverride != null ? String(s.plan.maxCreditBalanceOverride) : '',
+    fee: s.plan?.implementationFeeCents != null ? String(s.plan.implementationFeeCents / 100) : '',
     notes: s.plan?.notes ?? '',
     overrides,
   };
@@ -64,6 +72,7 @@ const numberOrNull = (text: string) => (text.trim() === '' ? null : Number(text)
 /** The plan is left out when the person can't change it, so a price they can't see is never overwritten. */
 function toPayload(f: FormState, setup: AgencySetupView, confirmDisable: boolean) {
   const price = numberOrNull(f.price);
+  const fee = numberOrNull(f.fee);
   return {
     version: setup.version,
     confirmDisable,
@@ -79,6 +88,9 @@ function toPayload(f: FormState, setup: AgencySetupView, confirmDisable: boolean
       startsOn: f.startsOn,
       monthlyPriceCents: price === null ? null : Math.round(price * 100),
       managedAccountsOverride: numberOrNull(f.managedAccounts),
+      monthlyCreditsOverride: numberOrNull(f.credits),
+      maxCreditBalanceOverride: numberOrNull(f.creditCap),
+      implementationFeeCents: fee === null ? null : Math.round(fee * 100),
       notes: f.notes,
       overrides: CATEGORIES.filter((c) => f.overrides[c].mode !== 'plan').map((c) => ({
         category: c,
@@ -290,6 +302,27 @@ export function AgencySetupForm({ agencyId }: { agencyId: string }) {
                   </div>
                 );
               })}
+            </div>
+          </div>
+        )}
+
+        {plan && (
+          <div className="mt-5">
+            <h3 className="text-sm font-semibold text-slate-700 mb-1">Remarketing credits and implementation fee</h3>
+            <p className="text-xs text-slate-500 mb-3">Leave a field empty to use the plan&apos;s. An implementation fee of 0 means it is waived.</p>
+            <div className="grid sm:grid-cols-3 gap-4">
+              <div>
+                <label className={LABEL} htmlFor="credits">Credits a month</label>
+                <input id="credits" type="number" min="0" step="1" className={INPUT} placeholder={plan.monthlyCredits === null ? 'Not set on the plan' : `Plan: ${plan.monthlyCredits}`} value={form.credits} onChange={(e) => update({ credits: e.target.value })} data-testid="desk-plan-credits" />
+              </div>
+              <div>
+                <label className={LABEL} htmlFor="creditCap">Maximum credit balance</label>
+                <input id="creditCap" type="number" min="0" step="1" className={INPUT} placeholder={plan.maxCreditBalance === null ? 'Not set on the plan' : `Plan: ${plan.maxCreditBalance}`} value={form.creditCap} onChange={(e) => update({ creditCap: e.target.value })} data-testid="desk-plan-credit-cap" />
+              </div>
+              {setup.canSeePrices && <div>
+                <label className={LABEL} htmlFor="fee">Implementation fee ($)</label>
+                <input id="fee" type="number" min="0" step="0.01" className={INPUT} placeholder={plan.implementationFeeCents === null ? 'Not set on the plan' : `Plan: ${money(plan.implementationFeeCents)}`} value={form.fee} onChange={(e) => update({ fee: e.target.value })} data-testid="desk-plan-fee" />
+              </div>}
             </div>
           </div>
         )}

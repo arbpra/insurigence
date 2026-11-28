@@ -1,4 +1,4 @@
-import type { PrismaClient, TaskComplexity, TaskPriority, TaskStatus, TaskType } from '@prisma/client';
+import type { PrismaClient, ServiceCategory, TaskComplexity, TaskPriority, TaskStatus, TaskType } from '@prisma/client';
 import { ensureDefaultPods, type DefaultPodCode } from './pods';
 
 /**
@@ -47,6 +47,25 @@ export const DEFAULT_PLANS = [
   { code: 'GROWTH', name: 'Desk Growth', monthlyPriceCents: BigInt(250_000), priceIsStartingAt: false, sortOrder: 2 },
   { code: 'COMPLETE', name: 'Desk Complete', monthlyPriceCents: BigInt(400_000), priceIsStartingAt: true, sortOrder: 3 },
 ] as const;
+
+/**
+ * The client's plan figures (24 Nov 2026), entered once by the seed into plans
+ * still as first created (lib/desk/plan-admin.ts applyPlanFigures). Credits:
+ * monthly and maximum balance. New business and general service have no
+ * allowance yet: the client gave none, and a guessed one would misclassify
+ * real work as included or overage, so that work waits unclassified.
+ */
+export const CLIENT_PLAN_FIGURES: ReadonlyArray<{
+  code: string; managedAccounts: number; monthlyCredits: number; maxCreditBalance: number; implementationFeeCents: number;
+  allowances: ReadonlyArray<{ category: ServiceCategory; monthlyUnits: number | null }>;
+}> = [
+  { code: 'CORE', managedAccounts: 100, monthlyCredits: 1, maxCreditBalance: 3, implementationFeeCents: 100_000,
+    allowances: [{ category: 'COI', monthlyUnits: 30 }, { category: 'ENDORSEMENT', monthlyUnits: 15 }, { category: 'RENEWAL', monthlyUnits: 10 }] },
+  { code: 'GROWTH', managedAccounts: 250, monthlyCredits: 3, maxCreditBalance: 9, implementationFeeCents: 100_000,
+    allowances: [{ category: 'COI', monthlyUnits: 75 }, { category: 'ENDORSEMENT', monthlyUnits: 30 }, { category: 'RENEWAL', monthlyUnits: 25 }] },
+  { code: 'COMPLETE', managedAccounts: 500, monthlyCredits: 6, maxCreditBalance: 18, implementationFeeCents: 100_000,
+    allowances: [{ category: 'COI', monthlyUnits: 150 }, { category: 'ENDORSEMENT', monthlyUnits: 60 }, { category: 'RENEWAL', monthlyUnits: 50 }] },
+];
 
 type DefaultTarget = {
   taskType: TaskType;

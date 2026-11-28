@@ -1524,6 +1524,12 @@ model DeskPlan {
   priceIsStartingAt Boolean  @default(false)
   /// Managed (active) accounts included. Null = not yet configured.
   managedAccounts   Int?
+  /// Remarketing credits issued each month (Module 54; the ledger is Module 56). Null = not configured.
+  monthlyCredits    Int?
+  /// The most credits an agency may hold. Null = not configured.
+  maxCreditBalance  Int?
+  /// One-time implementation fee. Null = not configured.
+  implementationFeeCents BigInt?
   isActive          Boolean  @default(true)
   sortOrder         Int      @default(0)
   createdAt         DateTime @default(now())
@@ -1554,6 +1560,11 @@ model AgencyDeskPlan {
   startsOn                DateTime
   monthlyPriceCents       BigInt?
   managedAccountsOverride Int?
+  /// Agency overrides of the plan's credits (client, 24 Nov 2026: per plan with agency overrides). Null = the plan's.
+  monthlyCreditsOverride  Int?
+  maxCreditBalanceOverride Int?
+  /// The agreed implementation fee; 0 = waived, null = the plan's.
+  implementationFeeCents  BigInt?
   notes                   String?
   createdAt               DateTime @default(now())
   updatedAt               DateTime @updatedAt

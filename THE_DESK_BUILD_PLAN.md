@@ -2753,6 +2753,38 @@ Module 1–44 suites re-run: all 43 earlier Desk suites passed (3,688 checks; 3,
 - **Fault check:** 40 deliberate faults put into the code one at a time; the suite caught all 40. The first run missed 5, so checks were added: someone without the flag permission is refused; a request can't go back to an account it hasn't got; an unknown class on a request is refused; a subtask can't be flagged; and the dashboard counts only its own agencies' flags. Two of those checks had been refused for another reason, which hid the fault.
 - Full regression: `tsc` and 53 suites, **4,373 checks**. One check failed in the run: the alerts suite's check that the real alerts run record is untouched, because the live server's own alerts run updated it meanwhile, as in Module 52. Re-run straight after the server's run, it passed 75 of 75. The live database was checked afterwards: no test records left. (The 52 earlier suites ran 4,306 checks, the same suite by suite as Module 52's run; the 4,327 given for Module 52 above was 21 too many.)
 
+**Module 54 — Plan admin screen (✅ complete, 28 Nov 2026)**
+
+**Built:**
+
+- **A Plans page in Desk setup** (`/super-admin/desk/plans`). For each plan: its name, monthly price (or "from" price, for plans priced per agency, such as Complete), managed accounts included, monthly allowances for COIs, endorsements, renewals, new business and general service (a number, unlimited or not set), remarketing credits a month and the maximum credit balance, the one-time implementation fee, its order, and whether it is still offered. It also shows how many agencies are on each plan.
+- **New plans**, for example a custom plan agreed with one agency. A plan's code is fixed once created. A plan is never deleted; one no longer offered stays with the agencies already on it.
+- **An agency's own credits and fee**, in its Desk setup, beside its own price and allowances: credits a month, maximum balance and the agreed implementation fee (0 = waived). Left empty, the plan's apply.
+- **The client's figures** go in once through `db:seed:desk`: Core 100 managed accounts, 30 COIs, 15 endorsements, 10 renewals, 1 credit a month (maximum 3); Growth 250, 75, 30, 25, 3 (9); Complete 500, 150, 60, 50, 6 (18); a $1,000 implementation fee on each. The prices ($1,500, $2,500, from $4,000) were already in. Only a plan still as first created is filled in, and the step is recorded so it never runs again: a later change on the Plans page is never undone. On the live database the three plans are still as first created.
+- **Waiting work is classified** when a plan gets an allowance: completed work of an agency on that plan that was waiting for one is classified for billing in the month it was completed (as Module 13 does for an agency's own allowances).
+
+**Design decisions and their consequences:**
+
+- **Who changes plans** (client, 24 November: "contract fields editable only by CEO / authorised administrators"): positions with both **Plans and pricing** and **Prices and contract amounts**, by default the COO, with the Super Admin above positions. The Director of Agency Operations sees the Plans page read-only, with prices. The Super Admin can give the Director of Agency Operations the plans permission on the Positions page, as the client said they adjust allowances and caps "within their authority". Refusals are logged.
+- **Remarketing is counted in credits, not units:** 1 credit for small commercial, generally 3 for middle-market. So neither a plan nor an agency gets a remarketing unit allowance any more, and the field is gone from both screens. The credit ledger (issue, 90-day expiry, reserve, use) is Module 56; until then completed remarketing work waits unclassified, as it does today.
+- **The audit log names the fields that changed, never the amounts,** so someone who may read the audit log but not see prices learns nothing from it.
+- **The maximum balance can't be below the monthly credits,** on a plan or for an agency, counting the plan's value where the agency has none.
+
+**Not done or limited:**
+
+- **New business and general service have no allowance yet.** The client gave overage prices for new-business submissions but no monthly allowance, and none for general service (AMS entry, ACORD, documents). A guess would misclassify real work, so that work waits unclassified until someone sets them on the Plans page. Asked of the client.
+- **Overage prices** are Module 55; **the credit ledger** is Module 56. This module stores the credits and caps they will use.
+- **The implementation fee is recorded, not charged:** invoicing stays out of scope (Q6).
+- As in earlier Phase 7 modules, the screens were not seen in a browser.
+
+**Verified:**
+
+- `tsc --noEmit` exit 0. **Database change:** five new fields (on the plan: credits, maximum balance, implementation fee; on the agency's plan: the same three as its own). `db:push` adds nothing that existing records need: missing fields read as not set.
+- **64 tests passed** (`script/verify-desk-plans.ts`): who sees plans and prices and who changes them, refusals logged; creating a plan with every field checked (code, name, amounts, counts, remarketing refused, a service twice, a maximum below the credits); changing one (only what is sent, a stale page refused, the same values change nothing, the code fixed, figures cleared); the audit log without amounts; an agency's own credits, cap and fee, hidden without prices, refused for the Director of Agency Operations; waiting work classified once the plan has an allowance; a plan no longer offered kept by its agencies; the client's figures, entered once into untouched plans only; the navigation, the screen's imports and the routes; and nothing left behind. The real plans were read, never changed.
+- Earlier suites updated: the permission suite now finds 70 Desk routes; Desk setup lists one more page.
+- **Fault check:** 46 deliberate faults put into the code one at a time; the suite caught 45. The first run missed 6, and checks were added for 5 of them: a plan's fee hidden without prices; remarketing refused with its own message; an agency's maximum balance checked against the plan's credits; a change to an agency's credits alone; and the plans' fees hidden in agency setup. Three of those checks had been passing without testing anything, because the real plans have no fee yet or the test plan's fee had been cleared. The one fault still not caught removes the check for a duplicate plan code; the database refuses the duplicate anyway, with the same answer.
+- Full regression: 54 suites, 4,437 checks, all passing, and `tsc` exit 0. The billing suite first failed its cleanup check: a test plan with a one-letter code, left by the fault check (a broken code check let it through, and the plans suite only removed plans by their code), made 4 plans where 3 were expected. That plan was backed up and deleted, the plans suite now also removes its plans by name, and the billing suite then passed 33 of 33.
+
 ### Phase 3 — Task System Core (17 h)
 
 | # | Module | Hours | Change | Status |
@@ -2805,7 +2837,7 @@ From the client's feedback and answers of 24 November 2026 (Section 11). One par
 | 51 | Virtual Operations tools: the Director creates and manages pods and Pod Leaders and assigns VAs within authorised agencies; Pod Leaders assign, reassign and escalate in their pods | 4.0 | 🆕 | ✅ Done |
 | 52 | Dashboards: Director of Virtual Operations (workload, productivity, QA, SLA, capacity; allowances read-only, no prices), Director of Agency Operations (agencies, AM performance, utilization, approvals), COO (both) | 5.0 | 🆕 | ✅ Done |
 | 53 | Account and request classification: Small Commercial / Middle-Market / Complex-Custom on the account, overridable per request; the AM sets it, Senior AM, Director of Agency Operations and COO override with a reason; VAs and Pod Leaders can only flag; audited | 3.5 | 🆕 D1 | ✅ Done |
-| 54 | Plan admin screen: plans, monthly prices, allowances, monthly credits and maximum balance, custom agency plans, the one-time implementation fee; the client's figures entered. Contract fields editable only by CEO / authorised administrators | 4.0 | 🆕 D1 | ⬜ To do |
+| 54 | Plan admin screen: plans, monthly prices, allowances, monthly credits and maximum balance, custom agency plans, the one-time implementation fee; the client's figures entered. Contract fields editable only by CEO / authorised administrators | 4.0 | 🆕 D1 | ✅ Done |
 | 55 | Overage price list: by service, standard / complex, classification, rush +50 %, Complete discounts, custom pricing for Complex / Custom; internal subtasks, routine QA and corrections of our own work never charged | 4.5 | 🆕 D1 | ⬜ To do |
 | 56 | Remarketing credit ledger: monthly issue, 90-day expiry, oldest first, maximum balance per plan with agency overrides; reserved when work begins, used on completion, released on cancellation; issued / available / reserved / used / expired / adjusted | 6.0 | 🆕 D1 | ⬜ To do |
 | 57 | Agency overage authorisation: agency settings (authorise standard overages automatically, require approval before billable work begins, monthly and per-request limits, which agency users may authorise); the request waits for authorisation when required | 6.0 | 🆕 D1 | ⬜ To do |
