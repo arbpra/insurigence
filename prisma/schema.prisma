@@ -1280,6 +1280,19 @@ model Task {
   billingStatus    BillingStatus?
   /// Month the task counted toward, "YYYY-MM" in the Desk time zone.
   billingPeriod    String?
+  /// Module 55: the agency asked for rush (+ the price's rush surcharge on an
+  /// overage). Set by staff in the review, apart from priority.
+  rush             Boolean        @default(false)
+  /// Module 55: the classification that applied at completion (the request's
+  /// own, else its account's). Null if none was set.
+  billedServiceClass ServiceClass?
+  /// Module 55: the overage charge, priced at completion from the price list
+  /// as it was then. Null unless the work is an overage.
+  chargePricing    ChargePricing?
+  chargePriceId    String?        @db.ObjectId
+  /// Price of one unit, rush included. Null when the price is custom or missing.
+  chargeUnitCents  Int?
+  chargeCents      Int?
 
   startedAt        DateTime?
   completedAt      DateTime?
@@ -1537,6 +1550,7 @@ model DeskPlan {
 
   allowances        DeskPlanAllowance[]
   agencies          AgencyDeskPlan[]
+  prices            DeskPlanPrice[]
 }
 
 /// Units of a service category included per month. A category with no row has
@@ -1550,6 +1564,67 @@ model DeskPlanAllowance {
   plan         DeskPlan        @relation(fields: [planId], references: [id], onDelete: Cascade)
 
   @@unique([planId, category])
+}
+
+/// Module 55: what a price's two amounts depend on.
+enum PriceBasis {
+  /// Standard / complex (the request's complexity).
+  COMPLEXITY
+  /// Small commercial / middle-market (the request's classification).
+  CLASSIFICATION
+}
+
+/// Module 55: how an overage was priced at completion.
+enum ChargePricing {
+  /// The listed amount.
+  LISTED
+  /// A "from" amount: the least it costs; reviewed when the charge is approved.
+  MINIMUM
+  /// Complex / Custom work: priced individually, no list amount.
+  CUSTOM
+  /// No price applies (no price for the type, or no classification set).
+  UNPRICED
+}
+
+/// Module 55: one line of the overage price list (client, 24 Nov 2026).
+/// Never deleted; a line no longer used is switched off.
+model DeskPrice {
+  id            String     @id @default(auto()) @map("_id") @db.ObjectId
+  code          String     @unique
+  name          String
+  /// The request types it prices; a type is on one active line at most.
+  taskTypes     TaskType[]
+  basis         PriceBasis
+  /// Standard, or small commercial. Null = no price.
+  lowCents      Int?
+  /// Complex, or middle-market. Null = no price.
+  highCents     Int?
+  /// "From" amounts: the least it costs.
+  lowIsFrom     Boolean    @default(false)
+  highIsFrom    Boolean    @default(false)
+  /// Added for rush work, in percent.
+  rushPercent   Int        @default(50)
+  isActive      Boolean    @default(true)
+  sortOrder     Int        @default(0)
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+
+  planPrices    DeskPlanPrice[]
+}
+
+/// Module 55: a plan's own amounts for a price line (Complete's remarketing).
+/// Null = the line's amount.
+model DeskPlanPrice {
+  id         String    @id @default(auto()) @map("_id") @db.ObjectId
+  priceId    String    @db.ObjectId
+  planId     String    @db.ObjectId
+  lowCents   Int?
+  highCents  Int?
+
+  price      DeskPrice @relation(fields: [priceId], references: [id], onDelete: Cascade)
+  plan       DeskPlan  @relation(fields: [planId], references: [id], onDelete: Cascade)
+
+  @@unique([priceId, planId])
 }
 
 /// The plan an agency is on, with any negotiated price or allowance overrides.

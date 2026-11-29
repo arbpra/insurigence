@@ -101,6 +101,12 @@ function viewFor(scope: DeskScope, task: TaskRow, now: Date) {
       billing: {
         serviceCategory: task.serviceCategory, units: task.billableUnits, nonBillable: task.nonBillable,
         class: task.billingClass, status: task.billingStatus, period: task.billingPeriod,
+        rush: task.rush,
+        // Module 55: how an overage was priced; amounts only with `billing.prices`.
+        charge: task.chargePricing ? {
+          pricing: task.chargePricing,
+          ...(can(scope, 'billing.prices') ? { unitCents: task.chargeUnitCents, cents: task.chargeCents } : {}),
+        } : null,
       },
     } : {}),
   };

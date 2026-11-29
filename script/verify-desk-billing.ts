@@ -98,8 +98,9 @@ async function wipe() {
   ok('Core $1,500 · Growth $2,500 · Complete from $4,000',
     plans.map((p) => `${p.code}:${p.monthlyPriceCents}:${p.priceIsStartingAt}`).join(' ') ===
     'CORE:150000:false GROWTH:250000:false COMPLETE:400000:true');
-  ok('no allowances seeded yet (waiting on the client\'s numbers)',
-    (await prisma.deskPlanAllowance.count({ where: { planId: { in: plans.map((p) => p.id) } } })) === 0);
+  // Module 54 entered the client's figures (COIs, endorsements, renewals); none is guessed for the rest.
+  ok('allowances only for the services the client gave numbers for',
+    (await prisma.deskPlanAllowance.count({ where: { planId: { in: plans.map((p) => p.id) }, category: { notIn: ['COI', 'ENDORSEMENT', 'RENEWAL'] } } })) === 0);
   ok('plan code is unique', await rejects(() => prisma.deskPlan.create({ data: { code: 'CORE', name: 'dup', monthlyPriceCents: BigInt(1) } })));
   ok('follow-up rules are non-billable (backfilled), and the filter finds them',
     (await prisma.taskFollowUpRule.count({ where: { billable: false } })) === (await prisma.taskFollowUpRule.count()));

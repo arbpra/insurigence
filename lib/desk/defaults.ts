@@ -1,4 +1,4 @@
-import type { PrismaClient, ServiceCategory, TaskComplexity, TaskPriority, TaskStatus, TaskType } from '@prisma/client';
+import type { PriceBasis, PrismaClient, ServiceCategory, TaskComplexity, TaskPriority, TaskStatus, TaskType } from '@prisma/client';
 import { ensureDefaultPods, type DefaultPodCode } from './pods';
 
 /**
@@ -65,6 +65,33 @@ export const CLIENT_PLAN_FIGURES: ReadonlyArray<{
     allowances: [{ category: 'COI', monthlyUnits: 75 }, { category: 'ENDORSEMENT', monthlyUnits: 30 }, { category: 'RENEWAL', monthlyUnits: 25 }] },
   { code: 'COMPLETE', managedAccounts: 500, monthlyCredits: 6, maxCreditBalance: 18, implementationFeeCents: 100_000,
     allowances: [{ category: 'COI', monthlyUnits: 150 }, { category: 'ENDORSEMENT', monthlyUnits: 60 }, { category: 'RENEWAL', monthlyUnits: 50 }] },
+];
+
+/**
+ * Module 55: the client's overage prices (24 Nov 2026), in cents, entered once
+ * by `db:seed:desk` while the price list is empty. Rush adds 50 %.
+ *
+ * The client labelled COIs and endorsements standard / complex, and renewals
+ * small commercial / middle-market. Remarketing goes by classification too, as
+ * its credits do (1 for small commercial, generally 3 for middle-market). The
+ * two amounts for new-business submissions and full quote management weren't
+ * labelled; they are taken as small commercial / middle-market, like the other
+ * account-level work, and can be switched on the Plans page. Which request
+ * types they cover is also an assumption: new business and submissions, and
+ * proposal preparation.
+ */
+export const CLIENT_PRICES: ReadonlyArray<{
+  code: string; name: string; taskTypes: readonly TaskType[]; basis: PriceBasis;
+  lowCents: number; highCents: number; highIsFrom?: boolean;
+  plans?: ReadonlyArray<{ code: string; lowCents: number; highCents: number }>;
+}> = [
+  { code: 'COI', name: 'COI', taskTypes: ['COI'], basis: 'COMPLEXITY', lowCents: 700, highCents: 1_500 },
+  { code: 'ENDORSEMENT', name: 'Endorsement', taskTypes: ['ENDORSEMENT'], basis: 'COMPLEXITY', lowCents: 1_500, highCents: 3_000 },
+  { code: 'RENEWAL', name: 'Renewal', taskTypes: ['RENEWAL'], basis: 'CLASSIFICATION', lowCents: 7_500, highCents: 17_500, highIsFrom: true },
+  { code: 'REMARKETING', name: 'Remarketing', taskTypes: ['REMARKETING'], basis: 'CLASSIFICATION', lowCents: 17_500, highCents: 45_000,
+    plans: [{ code: 'COMPLETE', lowCents: 15_000, highCents: 40_000 }] },
+  { code: 'NEW_BUSINESS_SUBMISSION', name: 'New-business submission', taskTypes: ['NEW_BUSINESS', 'SUBMISSION'], basis: 'CLASSIFICATION', lowCents: 10_000, highCents: 25_000 },
+  { code: 'QUOTE_MANAGEMENT', name: 'Full quote management', taskTypes: ['PROPOSAL_PREP'], basis: 'CLASSIFICATION', lowCents: 25_000, highCents: 60_000 },
 ];
 
 type DefaultTarget = {

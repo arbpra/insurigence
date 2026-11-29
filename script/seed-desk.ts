@@ -3,7 +3,8 @@
  * follow-up rules, the 3 plans, service-level targets, the business calendar,
  * holidays and the Desk positions (giving staff without one the position for
  * their role). Idempotent and create-only; never edits existing records, except
- * that the client's plan figures go once into plans still as first created.
+ * that the client's plan figures go once into plans still as first created,
+ * and the client's overage prices once into an empty price list.
  * Separate from prisma/seed.ts because that script also resets the demo users'
  * passwords, which must not happen on a shared database.
  * Run with:  npm run db:seed:desk
@@ -15,6 +16,7 @@ import { describeTarget } from '../lib/desk/service-levels';
 import { backfillTaskLists } from '../lib/desk/integrity';
 import { ensureDefaultPositions } from '../lib/desk/positions';
 import { applyPlanFigures } from '../lib/desk/plan-admin';
+import { applyClientPrices } from '../lib/desk/price-admin';
 
 const list = (xs: string[]) => (xs.length ? xs.join(', ') : 'none (already present)');
 
@@ -28,6 +30,7 @@ const list = (xs: string[]) => (xs.length ? xs.join(', ') : 'none (already prese
   console.log(`Calendar created:        ${calendar ? 'yes' : 'no (already present)'}`);
   console.log(`Holidays created:        ${holidays}`);
   console.log(`Plan figures entered:    ${list(await applyPlanFigures(prisma))}`);
+  console.log(`Overage prices entered:  ${list(await applyClientPrices(prisma))}`);
   const positions = await ensureDefaultPositions(prisma);
   console.log(`Positions created:       ${list(positions.created)}`);
   console.log(`Staff given a position:  ${positions.staffPlaced}`);

@@ -21,6 +21,8 @@ import { isServiceClass, mayChange } from './classification-view';
 import { can, DeskAccessError, getTaskForScope, isStaffScope, isObjectId, resolveDeskScope, resolveSubmission, scopeIn, taskWhere, worksThroughPod, type DeskScope } from './access';
 import { defaultBilling } from './billing';
 import { completionPeriod, decideBilling, giveBack, type BillingDecision } from './billing-capture';
+import { chargeFields, classNow, priceOverage } from './charges';
+import type { Charge } from './pricing';
 import {
   addBusinessMinutes, businessMinutesBetween, computeDueAt, extendForPause, loadBusinessCalendar, type BusinessCalendar,
 } from './business-time';
@@ -406,19 +408,27 @@ export async function changeTaskStatus(
 
   // Billing: classified once, at completion; undone if the task is reopened.
   let billing: BillingDecision | null = null;
+  let charge: Charge | null = null;
   if (toStatus === 'COMPLETED') {
     billing = await decideBilling(db, task, completionPeriod(now, calendar.timeZone));
-    Object.assign(data, { billingClass: billing.billingClass, billingStatus: billing.billingStatus, billingPeriod: billing.billingPeriod });
+    // Module 55: the classification that applied, and an overage priced from the list as it is now.
+    const serviceClass = await classNow(db, task);
+    if (billing.billingClass === 'OVERAGE') charge = await priceOverage(db, task, serviceClass);
+    Object.assign(data, {
+      billingClass: billing.billingClass, billingStatus: billing.billingStatus, billingPeriod: billing.billingPeriod,
+      billedServiceClass: serviceClass, ...chargeFields(charge),
+    });
   }
   const reopened = from === 'COMPLETED' && task.billingPeriod ? task : null;
   // Completing a request starts its follow-ups (Module 39), saved with the completion.
   const followUps = toStatus === 'COMPLETED' ? await prepareFollowUps(db, task) : [];
-  if (reopened) Object.assign(data, { billingClass: null, billingStatus: null, billingPeriod: null });
+  if (reopened) Object.assign(data, { billingClass: null, billingStatus: null, billingPeriod: null, billedServiceClass: null, ...chargeFields(null) });
 
   const agencyFacing = agencyStatus(from) !== agencyStatus(toStatus);
   const metadata = {
     ...(clock.meta ? { clock: clock.meta } : {}),
-    ...(billing ? { billing: { class: billing.billingClass, reason: billing.reason, period: billing.billingPeriod } } : {}),
+    // The charge's pricing, never its amount: the history and audit log are read by people who may not see prices.
+    ...(billing ? { billing: { class: billing.billingClass, reason: billing.reason, period: billing.billingPeriod, ...(charge ? { pricing: charge.pricing } : {}) } } : {}),
     ...(reopened ? { billingUndone: { class: reopened.billingClass, period: reopened.billingPeriod } } : {}),
   };
   let saved: Task;
@@ -820,6 +830,8 @@ export interface ReviewInput {
   priority?: unknown;
   billableUnits?: unknown;
   nonBillable?: unknown;
+  /** Module 55: the agency asked for rush; an overage then carries the price's rush surcharge. */
+  rush?: unknown;
   /** Module 53: this request's own classification; null goes back to the account's. */
   serviceClass?: unknown;
   reason?: unknown;
@@ -840,7 +852,7 @@ export async function reviewTask(db: Db, scope: DeskScope, taskId: string, input
   scope = scopeIn(scope, task.agencyId, task.podId);
   // Module 53: the classification has its own permissions; everything else needs `requests.classify`.
   const classes = input.serviceClass !== undefined;
-  const others = (['complexity', 'priority', 'billableUnits', 'nonBillable'] as const).some((k) => input[k] !== undefined);
+  const others = (['complexity', 'priority', 'billableUnits', 'nonBillable', 'rush'] as const).some((k) => input[k] !== undefined);
   const accountClass = classes ? await accountClassOf(db, task.insuredId) : null;
   await checkRules(db, scope, task, { op: 'review', ...(classes ? { serviceClass: true } : {}) }, ctx, async () => {
     if ((others || !classes) && !can(scope, 'requests.classify')) throw forbidden('Your position does not allow reclassifying work or changing its billing.');
@@ -880,6 +892,11 @@ export async function reviewTask(db: Db, scope: DeskScope, taskId: string, input
   if (input.nonBillable !== undefined) {
     if (typeof input.nonBillable !== 'boolean') throw bad('Choose billable or non-billable.');
     if (input.nonBillable !== task.nonBillable) { from.nonBillable = task.nonBillable; to.nonBillable = input.nonBillable; }
+  }
+  if (input.rush !== undefined) {
+    if (typeof input.rush !== 'boolean') throw bad('Choose rush or not.');
+    if (input.rush && task.parentTaskId) throw bad('Rush is set on the request, not on its subtasks.');
+    if (input.rush !== task.rush) { from.rush = task.rush; to.rush = input.rush; }
   }
   if (!Object.keys(to).length) throw bad('Nothing has changed.');
   const reason = cleanText(input.reason, 'Reason', 500, true)!;
@@ -1006,6 +1023,8 @@ export function agencyTaskView(task: Task) {
     description: task.description,
     priority: task.priority,
     complexity: task.complexity,
+    /** Module 55: the agency asked for rush. Its price stays with the charge, not here. */
+    rush: task.rush,
     insuredId: task.insuredId,
     policyId: task.policyId,
     status,

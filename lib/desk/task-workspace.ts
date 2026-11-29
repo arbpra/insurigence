@@ -123,6 +123,7 @@ export interface ReviewState {
   priority: TaskPriority;
   billableUnits: string;
   nonBillable: boolean;
+  rush: boolean;
   reason: string;
 }
 
@@ -131,7 +132,7 @@ export interface ReviewState {
  * the reason. Null with a message when there is nothing to send yet.
  */
 export function reviewBody(
-  task: { complexity: TaskComplexity; priority: TaskPriority; billing?: { units: number; nonBillable: boolean } | null },
+  task: { complexity: TaskComplexity; priority: TaskPriority; billing?: { units: number; nonBillable: boolean; rush?: boolean } | null },
   form: ReviewState,
 ): { body: Record<string, unknown> } | { problem: string } {
   const body: Record<string, unknown> = {};
@@ -142,6 +143,7 @@ export function reviewBody(
     if (!/^\d+$/.test(form.billableUnits.trim()) || units < 1 || units > MAX_UNITS) return { problem: `Billable units must be a whole number from 1 to ${MAX_UNITS}.` };
     if (units !== task.billing.units) body.billableUnits = units;
     if (form.nonBillable !== task.billing.nonBillable) body.nonBillable = form.nonBillable;
+    if (!!form.rush !== !!task.billing.rush) body.rush = !!form.rush;
   }
   if (!Object.keys(body).length) return { problem: 'Change something first.' };
   const reason = form.reason.trim();

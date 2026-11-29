@@ -13,7 +13,7 @@ import { ApiError, api } from '@/components/desk/accounts/account-api';
 interface Doc { id: string; fileName: string; fileSize: number; sensitivityLabel: string; addedBy: string; createdAt: string; viewable: boolean; canRemove: boolean }
 interface Detail {
   id: string; reference: number; typeLabel: string; title: string; description: string | null;
-  priority: TaskPriority; complexity: TaskComplexity; status: AgencyStatus; statusLabel: string;
+  priority: TaskPriority; complexity: TaskComplexity; rush: boolean; status: AgencyStatus; statusLabel: string;
   insured: { id: string; name: string } | null;
   policy: { policyNumber: string | null; lineOfBusiness: string | null; carrierName: string | null; expirationDate: string | null } | null;
   createdAt: string; completedAt: string | null; cancelledAt: string | null;
@@ -199,6 +199,7 @@ export function AgencyRequest({ taskId }: { taskId: string }) {
                 ['Policy', task.policy ? [task.policy.policyNumber, task.policy.lineOfBusiness, task.policy.carrierName, task.policy.expirationDate && `expires ${day(task.policy.expirationDate)}`].filter(Boolean).join(' · ') : 'None'],
                 ['Priority', PRIORITY_LABELS[task.priority]],
                 ['Complexity', COMPLEXITY_LABELS[task.complexity]],
+                ...(task.rush ? [['Rush', 'Yes: handled as rush at your request']] : []),
                 ['Sent', when(task.createdAt)],
                 ...(task.completedAt && task.status === 'COMPLETED' ? [['Completed', when(task.completedAt)]] : []),
                 ...(task.cancelledAt && task.status === 'CANCELLED' ? [['Cancelled', when(task.cancelledAt)]] : []),

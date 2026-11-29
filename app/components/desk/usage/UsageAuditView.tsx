@@ -4,7 +4,9 @@ import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { ApiError, api } from '@/components/desk/accounts/account-api';
+import type { ChargePricing } from '@prisma/client';
 import { allowanceCell, auditQuery, describeAction, monthLabel, type AuditQuery } from '@/lib/desk/usage-view';
+import { dollars } from '@/lib/desk/plan-view';
 
 interface Category {
   category: string; label: string; allowance: number | 'unlimited' | null;
@@ -23,7 +25,12 @@ interface Usage {
 }
 interface AgencyTasks {
   agency: { id: string; name: string }; period: string; truncated: boolean;
-  tasks: { id: string; reference: number; title: string | null; typeLabel: string; completedAt: string | null; category: string; units: number; billing: string; billingLabel: string; invoice: string | null }[];
+  tasks: {
+    id: string; reference: number; title: string | null; typeLabel: string; completedAt: string | null; category: string; units: number; billing: string; billingLabel: string; invoice: string | null;
+    rush: boolean; charge: { pricing: ChargePricing | null; cents: number | null } | null;
+  }[];
+  showsPrices: boolean;
+  charges: { cents: number | null; toPrice: number };
 }
 interface AuditRow {
   id: string; at: string; action: string;
@@ -184,6 +191,12 @@ function AgencyLine({ a, showsPrices, open, onToggle, detail, detailError, cols 
               <div className="grid gap-2">
                 {!detail.tasks.length && <p className="text-sm text-slate-500">Nothing completed this month.</p>}
                 {detail.truncated && <p className="text-sm text-amber-700">Only the first {detail.tasks.length} are listed.</p>}
+                {(detail.charges.cents || detail.charges.toPrice > 0) && (
+                  <p className="text-sm text-slate-600" data-testid="desk-usage-charges">
+                    Overage charges recorded{detail.charges.cents !== null ? `: ${dollars(detail.charges.cents)}` : ''}
+                    {detail.charges.toPrice > 0 ? ` · ${detail.charges.toPrice} still to be priced (custom, or no price applies)` : ''}. Pending approval; nothing is invoiced from here.
+                  </p>
+                )}
                 {detail.tasks.length > 0 && (
                   <table className="w-full text-sm">
                     <thead className="text-left text-xs text-slate-500"><tr><th className="py-1">Request</th><th>Type</th><th>Counts toward</th><th>Completed</th><th className="text-right">Units</th><th>Billing</th></tr></thead>
@@ -195,6 +208,8 @@ function AgencyLine({ a, showsPrices, open, onToggle, detail, detailError, cols 
                           <td className="text-right tabular-nums">{t.units}</td>
                           <td className={t.billing === 'OVERAGE' ? 'text-red-700' : t.billing === 'PENDING' ? 'text-amber-700' : ''}>
                             {t.billingLabel}{t.invoice && t.invoice !== 'UNBILLED' ? ` (${t.invoice.toLowerCase()})` : ''}
+                            {t.rush && ' · rush'}
+                            {t.charge && (t.charge.cents !== null ? ` · ${dollars(t.charge.cents)}${t.charge.pricing === 'MINIMUM' ? ' minimum' : ''}` : t.charge.pricing === 'CUSTOM' ? ' · custom price' : t.charge.pricing === 'UNPRICED' ? ' · no price' : '')}
                           </td>
                         </tr>
                       ))}

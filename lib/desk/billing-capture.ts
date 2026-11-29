@@ -15,6 +15,7 @@
 import type { BillingClass, BillingStatus, PrismaClient, ServiceCategory, Task } from '@prisma/client';
 import { recordAudit } from './audit';
 import { billingPeriodOf, resolveAllowance } from './billing';
+import { chargeFields, classNow, priceOverage } from './charges';
 import { BILLING_UNCLASSIFIED } from './task-filters';
 
 type Db = PrismaClient;
@@ -125,10 +126,13 @@ export async function classifyPendingBilling(db: Db, opts: { agencyId?: string }
   for (const task of pending) {
     const decision = await decideBilling(db, task, task.billingPeriod!);
     if (!decision.billingClass) continue;
+    // Module 55: priced with the classification recorded at completion (the current one for work completed before then).
+    const serviceClass = task.billedServiceClass ?? await classNow(db, task);
+    const charge = decision.billingClass === 'OVERAGE' ? await priceOverage(db, task, serviceClass) : null;
     // Only if still unclassified, so a concurrent run cannot classify it twice.
     const { count } = await db.task.updateMany({
       where: { AND: [{ id: task.id }, BILLING_UNCLASSIFIED] },
-      data: { billingClass: decision.billingClass, billingStatus: decision.billingStatus },
+      data: { billingClass: decision.billingClass, billingStatus: decision.billingStatus, billedServiceClass: serviceClass, ...chargeFields(charge) },
     });
     if (count !== 1) {
       await giveBack(db, task.agencyId, task.billingPeriod!, task.serviceCategory ?? 'SERVICE', decision.consumed);
@@ -137,7 +141,7 @@ export async function classifyPendingBilling(db: Db, opts: { agencyId?: string }
     classified++;
     await recordAudit(db, {
       actor: null, action: 'task.billing_classified', entityType: 'Task', entityId: task.id, agencyId: task.agencyId,
-      metadata: { reference: task.reference, period: task.billingPeriod, class: decision.billingClass, reason: decision.reason, late: true },
+      metadata: { reference: task.reference, period: task.billingPeriod, class: decision.billingClass, reason: decision.reason, late: true, ...(charge ? { pricing: charge.pricing } : {}) },
     });
   }
   return { classified, stillPending: pending.length - classified };

@@ -2785,6 +2785,49 @@ Module 1–44 suites re-run: all 43 earlier Desk suites passed (3,688 checks; 3,
 - **Fault check:** 46 deliberate faults put into the code one at a time; the suite caught 45. The first run missed 6, and checks were added for 5 of them: a plan's fee hidden without prices; remarketing refused with its own message; an agency's maximum balance checked against the plan's credits; a change to an agency's credits alone; and the plans' fees hidden in agency setup. Three of those checks had been passing without testing anything, because the real plans have no fee yet or the test plan's fee had been cleared. The one fault still not caught removes the check for a duplicate plan code; the database refuses the duplicate anyway, with the same answer.
 - Full regression: 54 suites, 4,437 checks, all passing, and `tsc` exit 0. The billing suite first failed its cleanup check: a test plan with a one-letter code, left by the fault check (a broken code check let it through, and the plans suite only removed plans by their code), made 4 plans where 3 were expected. That plan was backed up and deleted, the plans suite now also removes its plans by name, and the billing suite then passed 33 of 33.
 
+**Module 55 — Overage price list (✅ complete, 28 Nov 2026)**
+
+**Built:**
+
+- **An overage price list** on the Plans page (Desk setup → Plans, below the plans). Each line prices one or more request types with two amounts, either **standard / complex** (from the request's complexity) or **small commercial / middle-market** (from its classification, Module 53). Either amount can be a **"from"** price, the least it costs. Each line also has a **rush surcharge** (50 % by default) and optionally **a plan's own amounts**, such as Complete's lower remarketing prices. New lines can be added, for example for loss runs. A line is never deleted, only switched off.
+- **The client's prices** go in once through `db:seed:desk`, while the list is empty: COI $7 / $15 and endorsement $15 / $30 (standard / complex); renewal $75 / from $175, remarketing $175 / $450 (Complete $150 / $400), new-business submission $100 / $250 and full quote management $250 / $600 (small commercial / middle-market). The step is recorded so it never runs again, and a later change on the Plans page is never undone.
+- **The charge is recorded when overage work is completed:** the line that priced it, the amount per unit (rush included) and the total for its units, and how it was priced:
+  - a list price;
+  - a "from" price, to be reviewed when the charge is approved;
+  - **Complex / Custom**, priced individually with no list amount;
+  - **no price**, when no line covers the type or the classification needed isn't set.
+- **The classification at completion is kept** on every completed request (as Module 53 promised), whether or not it is charged. Work classified later, once the agency has an allowance, is priced with the classification recorded at completion.
+- **Rush:** a new mark on the request, separate from priority, set by staff in the request's review ("Rush, at the agency's request") with a reason, like the other review changes. The agency sees on its request that it is handled as rush.
+- **Where the charge shows:** the request's billing card (how it was priced and rush for those who review billing, the amount only with **Prices and contract amounts**), and the Usage page's month for one agency (each overage's charge, the month's total, and how many are still to be priced).
+
+**Design decisions and their consequences:**
+
+- **Rush is its own mark, not Urgent priority** (decided 28 November). A routing rule's default priority, or staff raising priority for their own reasons, never adds a surcharge. Letting the agency ask for rush when it sends a request, with its consent to the charge, belongs with Module 57 (agency authorisation).
+- **A charge keeps the price it was recorded with.** A later price change applies to work completed from then on. A request reopened and completed again is priced again, once.
+- **Never charged:** included and non-billable work; subtasks, QA reviews and follow-ups (non-billable from creation, as before); and corrections of our own work. A correction happens on the same request (a QA return or a reopening), so the request is still charged once. If an agency sends a new request to correct our mistake, staff mark it non-billable in its review.
+- **Complex / Custom work gets no list price, whatever the line says.** Its price is agreed case by case and set when the charge is approved (Module 58).
+- **One line per request type** among the lines in use, so a charge never depends on the order of the list. QA reviews can't be priced.
+- **Who sees and changes prices:** seen with **Prices and contract amounts**; changed only by those who may change plans (the COO, with the Super Admin above positions). The history and audit log record how a charge was priced and which fields of a price changed, never an amount.
+
+**Not done or limited:**
+
+- **Two of the client's price lines rest on assumptions,** to be confirmed: that the two amounts for new-business submissions and full quote management are small commercial / middle-market (the client didn't label them), and which request types they cover (new business and submissions; proposal preparation). Both can be changed on the Plans page.
+- **Remarketing isn't charged yet:** it is counted in credits, so it has no allowance and its completed work waits unclassified until the credit ledger (Module 56) decides when it is an overage.
+- **Loss runs and general service** (ACORD forms, AMS entry, policy updates, documents, other) have no price from the client, so their overages are recorded without a price. Loss runs count toward the renewal allowance but are not priced as renewals.
+- **Charges are recorded, not approved or invoiced:** approving, adjusting and waiving is Module 58; invoicing stays out of scope (Q6).
+- **The agency can't ask for rush itself yet** (Module 57).
+- As in earlier Phase 7 modules, the screens were not seen in a browser.
+
+**Verified:**
+
+- `tsc --noEmit` exit 0. **Database change:** two new collections (the price list and a plan's own prices), and on requests the rush mark, the classification at completion and the charge. `db:push` adds them. Requests from before read as not rush, with no charge.
+- **87 tests passed** (`script/verify-desk-prices.ts`): pricing by complexity and by classification, a plan's own prices, rush, units, "from" prices, Complex / Custom and no price; the client's prices; who sees and changes prices, refusals logged; creating a line with every field checked, one line per type, QA reviews refused; changing one (only what is sent, a stale page refused, the same values change nothing, the code fixed); the audit log without amounts; charges at completion (included, non-billable, subtasks and corrections never charged), kept when prices change, cleared when reopened and priced again once, and late classification priced with the classification recorded; rush in the review; who sees the charge and its amount, the agency seeing neither; the usage month's total; the client's prices entered once; the screen and the routes; and nothing left behind. The live price list was empty before and after; the temporary lines used only request types the client's list doesn't price.
+- Earlier suites updated: the permission suite now finds 72 Desk routes.
+- **Fault check:** 63 deliberate faults put into the code one at a time; the suite caught all 63. The first run missed 5, so checks were added: rush sent together with a classification still needs "Reclassify and review billing"; a plan listed twice is refused with its own message; a line not in use doesn't stop a line in use from pricing its types; the change's audit entry holds only the code and the fields changed; and the client's prices aren't entered again once recorded, even into an empty list. Four of those checks had been refused for another reason, which hid the fault. All files were restored.
+- **A fault reached the live database:** one fault made the seed ignore a list that already had lines, and the suite's check for that ran against the real price list, so the client's six prices and Complete's remarketing price were entered into it. Nothing used them: no request was charged and no marker was written. They were backed up and deleted by id, and that check now runs against a stand-in database, as the empty-list checks already did, so no fault can enter prices into the real list.
+- **A network drop** interrupted one rerun of the suite, which left its temporary records behind. They were backed up and deleted, all from that one run, and the suite then passed again.
+- Full regression: 55 suites, 4,524 checks, all passing, and `tsc` exit 0. The live database had no temporary records afterwards.
+
 ### Phase 3 — Task System Core (17 h)
 
 | # | Module | Hours | Change | Status |
@@ -2838,7 +2881,7 @@ From the client's feedback and answers of 24 November 2026 (Section 11). One par
 | 52 | Dashboards: Director of Virtual Operations (workload, productivity, QA, SLA, capacity; allowances read-only, no prices), Director of Agency Operations (agencies, AM performance, utilization, approvals), COO (both) | 5.0 | 🆕 | ✅ Done |
 | 53 | Account and request classification: Small Commercial / Middle-Market / Complex-Custom on the account, overridable per request; the AM sets it, Senior AM, Director of Agency Operations and COO override with a reason; VAs and Pod Leaders can only flag; audited | 3.5 | 🆕 D1 | ✅ Done |
 | 54 | Plan admin screen: plans, monthly prices, allowances, monthly credits and maximum balance, custom agency plans, the one-time implementation fee; the client's figures entered. Contract fields editable only by CEO / authorised administrators | 4.0 | 🆕 D1 | ✅ Done |
-| 55 | Overage price list: by service, standard / complex, classification, rush +50 %, Complete discounts, custom pricing for Complex / Custom; internal subtasks, routine QA and corrections of our own work never charged | 4.5 | 🆕 D1 | ⬜ To do |
+| 55 | Overage price list: by service, standard / complex, classification, rush +50 %, Complete discounts, custom pricing for Complex / Custom; internal subtasks, routine QA and corrections of our own work never charged | 4.5 | 🆕 D1 | ✅ Done |
 | 56 | Remarketing credit ledger: monthly issue, 90-day expiry, oldest first, maximum balance per plan with agency overrides; reserved when work begins, used on completion, released on cancellation; issued / available / reserved / used / expired / adjusted | 6.0 | 🆕 D1 | ⬜ To do |
 | 57 | Agency overage authorisation: agency settings (authorise standard overages automatically, require approval before billable work begins, monthly and per-request limits, which agency users may authorise); the request waits for authorisation when required | 6.0 | 🆕 D1 | ⬜ To do |
 | 58 | Internal charge approval: usage counts on completion, the charge stays pending; VA flags, Pod Leader verifies, AM reviews, Senior AM / Director / COO approve, adjust or waive within configurable limits per agency per month; approved charges become eligible for invoicing (invoicing itself stays out of scope, Q6); audited | 6.0 | 🆕 D1 | ⬜ To do |

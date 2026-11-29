@@ -2,9 +2,11 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import type { DocumentSensitivity, TaskComplexity, TaskPriority, TaskStatus } from '@prisma/client';
+import type { ChargePricing, DocumentSensitivity, TaskComplexity, TaskPriority, TaskStatus } from '@prisma/client';
 import { COMPLEXITY_LABELS, PRIORITY_LABELS, TASK_TYPE_LABELS } from '@/lib/desk/service-levels';
 import { SERVICE_CATEGORY_LABELS } from '@/lib/desk/billing';
+import { dollars } from '@/lib/desk/plan-view';
+import { CHARGE_PRICING_LABELS } from '@/lib/desk/pricing';
 import { SENSITIVITY_LABELS } from '@/lib/desk/need-to-know';
 import { CATEGORY_HINTS, DOCUMENT_ACCEPT, DOCUMENT_KINDS_TEXT, formatBytes, precheckDocument } from '@/lib/desk/document-files';
 import { STATUS_LABELS, moveLabel, needsReason, reasonPrompt } from '@/lib/desk/task-statuses';
@@ -27,7 +29,10 @@ interface Detail {
   dueAt: string | null; waitingSince: string | null; escalated: boolean; escalationReason?: string | null;
   createdAt: string; startedAt: string | null; completedAt: string | null;
   restrictedToUserIds?: string[]; restrictionReason?: string | null;
-  billing?: { serviceCategory: keyof typeof SERVICE_CATEGORY_LABELS | null; units: number; nonBillable: boolean; class: string | null; status: string | null; period: string | null };
+  billing?: {
+    serviceCategory: keyof typeof SERVICE_CATEGORY_LABELS | null; units: number; nonBillable: boolean; class: string | null; status: string | null; period: string | null;
+    rush: boolean; charge: { pricing: ChargePricing; unitCents?: number | null; cents?: number | null } | null;
+  };
   permissions: { statusMoves: TaskStatus[]; pickUp: boolean; release: boolean; assign: boolean; review: boolean; addDocuments: boolean; addSubtask: boolean; escalate?: boolean; movePod?: boolean; restrict?: boolean };
   /** For managers: the pods it can be moved to (Module 40). */
   pods?: { id: string; name: string }[];
@@ -93,7 +98,7 @@ export function TaskWorkspace({ taskId, userId }: { taskId: string; userId: stri
 
   // The review form starts from the task as it is now.
   useEffect(() => {
-    if (task) setReview({ complexity: task.complexity, priority: task.priority, billableUnits: String(task.billing?.units ?? 1), nonBillable: !!task.billing?.nonBillable, reason: '' });
+    if (task) setReview({ complexity: task.complexity, priority: task.priority, billableUnits: String(task.billing?.units ?? 1), nonBillable: !!task.billing?.nonBillable, rush: !!task.billing?.rush, reason: '' });
   }, [task]);
 
   /**
@@ -521,7 +526,14 @@ export function TaskWorkspace({ taskId, userId }: { taskId: string; userId: stri
               <p className="text-sm text-slate-600 mb-3" data-testid="desk-task-billing">
                 Counts toward {task.billing.serviceCategory ? SERVICE_CATEGORY_LABELS[task.billing.serviceCategory] : 'no category'}
                 {task.billing.class ? ` · ${task.billing.class === 'INCLUDED' ? 'Included in the plan' : task.billing.class === 'OVERAGE' ? 'Overage' : 'Non-billable'}${task.billing.period ? ` (${task.billing.period})` : ''}` : task.status === 'COMPLETED' ? ' · not classified yet: the agency has no plan allowance for this' : ' · decided when completed'}
+                {task.billing.rush && ' · Rush'}
               </p>
+              {task.billing.charge && (
+                <p className="text-sm text-slate-600 mb-3" data-testid="desk-task-charge">
+                  Charge: {task.billing.charge.cents != null ? `${dollars(task.billing.charge.cents)}${task.billing.units > 1 && task.billing.charge.unitCents != null ? ` (${task.billing.units} × ${dollars(task.billing.charge.unitCents)})` : ''} · ` : ''}
+                  {CHARGE_PRICING_LABELS[task.billing.charge.pricing]}. Approval comes later; nothing is invoiced from here.
+                </p>
+              )}
               {p.review ? (
                 <div className="grid gap-2">
                   <div className="grid grid-cols-2 gap-2">
@@ -542,6 +554,12 @@ export function TaskWorkspace({ taskId, userId }: { taskId: string; userId: stri
                       <input type="checkbox" checked={review.nonBillable} onChange={(e) => setReview({ ...review, nonBillable: e.target.checked })} data-testid="desk-task-review-nonbillable" />
                       Non-billable
                     </label>
+                    {!task.parentRequest && (
+                      <label className="flex items-end gap-2 text-sm text-slate-700 pb-2">
+                        <input type="checkbox" checked={review.rush} onChange={(e) => setReview({ ...review, rush: e.target.checked })} data-testid="desk-task-review-rush" />
+                        Rush, at the agency&apos;s request (adds the rush surcharge to an overage)
+                      </label>
+                    )}
                   </div>
                   <textarea aria-label="Reason" rows={2} maxLength={REVIEW_REASON_MAX} className={`${INPUT} w-full`} placeholder="Why? Kept in the internal history." value={review.reason} onChange={(e) => setReview({ ...review, reason: e.target.value })} data-testid="desk-task-review-reason" />
                   {reviewCheck && 'problem' in reviewCheck && (review.reason || reviewCheck.problem !== 'Change something first.') && <p className="text-xs text-slate-500" data-testid="desk-task-review-hint">{reviewCheck.problem}</p>}

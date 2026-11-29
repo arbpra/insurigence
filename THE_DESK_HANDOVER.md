@@ -1,7 +1,7 @@
 # The Desk — Handover Report
 
 **Date:** 22 November 2026, updated 26 November 2026
-**Covers:** the 46 modules of the Desk build plan (`THE_DESK_BUILD_PLAN.md`), 125.5 hours in total, and Modules 47–54 (positions, permissions, reporting lines and cover, Pod Leaders, dashboards, classification, plans) from Phase 7
+**Covers:** the 46 modules of the Desk build plan (`THE_DESK_BUILD_PLAN.md`), 125.5 hours in total, and Modules 47–55 (positions, permissions, reporting lines and cover, Pod Leaders, dashboards, classification, plans, overage prices) from Phase 7
 **Code:** merged into `main` and deployed to https://insurigence.ai (Modules 47–48 on 26 November 2026)
 
 ---
@@ -28,7 +28,8 @@ Everything in the plan's scope is in place:
 It is live on https://insurigence.ai: the code is deployed, the database is updated, the overdue-alert schedule runs and a real email has arrived. Two things remain before real agencies use it (**Section 4, Going live**):
 
 - set up file storage (R2);
-- confirm the allowances still missing: new business and general service (Module 54 entered the client's other figures).
+- confirm the allowances still missing: new business and general service (Module 54 entered the client's other figures);
+- confirm two overage prices: whether new-business submissions ($100 / $250) and full quote management ($250 / $600) go by small commercial / middle-market, and which request types they cover.
 
 **Section 5** lists the decisions that are yours to make.
 
@@ -94,6 +95,14 @@ On **Desk Operations → Account Managers**, for the COO, the Director of Agency
 - An agency's own price, allowances, credits and fee are set in its Desk setup; empty fields use the plan's.
 - **New business and general service have no allowance yet:** until one is set on the Plans page, that work waits unclassified for billing.
 
+### Overage prices (Module 55)
+
+- **Desk setup → Plans → Overage prices** lists what work beyond an allowance costs: by standard / complex or by small commercial / middle-market, with "from" prices, the rush surcharge (50 %) and a plan's own prices (Complete's remarketing). The client's prices are entered.
+- When overage work is completed, its charge is recorded with the price as it was then: the amount, or "custom" for Complex / Custom work, or "no price" where none applies. A later price change doesn't alter it.
+- **Rush** is marked by staff in the request's review, at the agency's request; the agency sees it on its request.
+- Subtasks, QA reviews, follow-ups and corrections of our own work are never charged.
+- Charges are not approved or invoiced yet: approval is Module 58.
+
 ### How a request flows
 
 1. An agency sends a request for one of its accounts.
@@ -122,11 +131,11 @@ Each step is recorded in the request's history. Every action by anyone is also r
 
 ## 3. How it was tested
 
-- **54 automated test suites** with **4,437 checks**:
+- **55 automated test suites** with **4,524 checks**:
   - 43 Desk suites from Modules 1–44;
   - the demo walkthrough (83 checks);
   - restricting a request to named people (57 checks);
-  - positions (75 checks), access by position (91 checks) and Pod Leaders (94 checks), the dashboards (62 checks), classification (67 checks) and plans (64 checks);
+  - positions (75 checks), access by position (91 checks) and Pod Leaders (94 checks), the dashboards (62 checks), classification (67 checks), plans (64 checks) and overage prices (87 checks);
   - the two older text-matching and user-responses suites (25 checks).
 
   They all pass. They run against the real database through the real API routes, signed in as real people. Each one cleans up its own temporary records.
@@ -153,9 +162,9 @@ Each step is recorded in the request's history. Every action by anyone is also r
 
 These steps are for whoever runs the hosting. Steps 1–4 are required before go-live; steps 5 and 6 are needed for the first agency. **Status on 22 November 2026:** steps 1, 2, 3 and 5 are done; in step 4 everything but R2 is set; step 6 waits for R2.
 
-**Status on 28 November 2026:** Modules 47–53 are live. On 26 November insurigence.ai was first found to be running a build without The Desk; the new code was then pulled, built and started, and the seven positions created. The site runs on an Ubuntu server behind nginx, so the server settings below belong **on that server**. **Alerts:** the app now runs the alert check itself every 15 minutes (`DESK_ALERT_CHECK_MINUTES=15` on the server); runs were confirmed at 02:34 and 02:48 UTC on 26 November. The GitHub schedule stays as a backup. Its runs from 23 to 25 November failed because the site was running a build without The Desk; the first run after the rebuild succeeded.
+**Status on 28 November 2026:** Modules 47–54 are live. On 26 November insurigence.ai was first found to be running a build without The Desk; the new code was then pulled, built and started, and the seven positions created. The site runs on an Ubuntu server behind nginx, so the server settings below belong **on that server**. **Alerts:** the app now runs the alert check itself every 15 minutes (`DESK_ALERT_CHECK_MINUTES=15` on the server); runs were confirmed at 02:34 and 02:48 UTC on 26 November. The GitHub schedule stays as a backup. Its runs from 23 to 25 November failed because the site was running a build without The Desk; the first run after the rebuild succeeded.
 
-**Each time code is deployed,** on that server: `git pull origin main`, `npm ci`, `npm run db:push`, `npm run build`, `npm run db:seed:desk`, then restart the app. A push to GitHub alone doesn't update the site. **Module 50 needs both database steps:** `db:push` adds the reporting-line and cover collections (already added to the shared database on 26 November, so there it changes nothing), and `db:seed:desk` should print "Permissions added: team.manage → COO, DIRECTOR_AGENCY_OPS, SENIOR_AM" the first time (nothing on later runs). **Module 52:** `db:seed:desk` should print "Permissions added: dashboard.virtual_ops → COO, DIRECTOR_VIRTUAL_OPS, POD_LEADER" and "dashboard.agency_ops → COO, DIRECTOR_AGENCY_OPS, SENIOR_AM" the first time; until it has run, nobody sees the Dashboards page. **Module 53 needs both database steps:** `db:push` adds the classification collections, and `db:seed:desk` should print "Permissions added" for `classification.set`, `classification.override` and `classification.flag` the first time; until it has run, nobody can classify or flag. **Module 54:** `db:seed:desk` should print "Plan figures entered: CORE, GROWTH, COMPLETE" the first time (nothing on later runs, and a plan someone has already changed is left alone).
+**Each time code is deployed,** on that server: `git pull origin main`, `npm ci`, `npm run db:push`, `npm run build`, `npm run db:seed:desk`, then restart the app. A push to GitHub alone doesn't update the site. **Module 50 needs both database steps:** `db:push` adds the reporting-line and cover collections (already added to the shared database on 26 November, so there it changes nothing), and `db:seed:desk` should print "Permissions added: team.manage → COO, DIRECTOR_AGENCY_OPS, SENIOR_AM" the first time (nothing on later runs). **Module 52:** `db:seed:desk` should print "Permissions added: dashboard.virtual_ops → COO, DIRECTOR_VIRTUAL_OPS, POD_LEADER" and "dashboard.agency_ops → COO, DIRECTOR_AGENCY_OPS, SENIOR_AM" the first time; until it has run, nobody sees the Dashboards page. **Module 53 needs both database steps:** `db:push` adds the classification collections, and `db:seed:desk` should print "Permissions added" for `classification.set`, `classification.override` and `classification.flag` the first time; until it has run, nobody can classify or flag. **Module 54:** `db:seed:desk` should print "Plan figures entered: CORE, GROWTH, COMPLETE" the first time (nothing on later runs, and a plan someone has already changed is left alone). **Module 55 needs both database steps:** `db:push` adds the price list and the charge fields, and `db:seed:desk` should print "Overage prices entered: COI, ENDORSEMENT, RENEWAL, REMARKETING, NEW_BUSINESS_SUBMISSION, QUOTE_MANAGEMENT" the first time (nothing on later runs).
 
 | # | Step | Why |
 |---|---|---|
@@ -293,7 +302,7 @@ Suggested order:
 
 1. **Renewal pipeline.** Policy expiration dates, the indexes and the expiration-based targets (90–120 and 45–60 days) are already in place, and the Account Manager dashboard already lists upcoming renewals. Creating renewal requests automatically is the natural first workflow.
 2. **COI workflow** for Pod 1, using the ACORD generation and COI assistant already in Insurigence.
-3. **Invoicing** (the plan screen is Module 54).
+3. **Invoicing** (plans are Module 54; overage prices and recorded charges are Module 55).
 4. **AI assistance.** Tasks already record whether a person or AI created them, linked to the existing AI audit trail, so AI suggestions can follow the same rules as people.
 
 ---

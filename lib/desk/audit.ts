@@ -27,6 +27,7 @@ export const AUDIT_ACTIONS = [
   'routing.changed', 'service_level.changed', 'follow_up_rule.changed',
   'calendar.changed', 'holiday.added', 'holiday.removed',
   'plan.created', 'plan.changed',
+  'price.created', 'price.changed',
   'usage.viewed', 'audit.viewed', 'audit.exported',
   'access.denied',
 ] as const;

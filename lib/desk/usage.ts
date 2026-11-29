@@ -197,7 +197,10 @@ export async function getAgencyUsage(db: Db, scope: DeskScope, agencyId: string,
   if (!agency) throw new DeskAccessError(404, 'Agency not found.');
   const tasks = await db.task.findMany({
     where: { agencyId, status: 'COMPLETED', billingPeriod: period },
-    select: { id: true, reference: true, type: true, title: true, completedAt: true, serviceCategory: true, billableUnits: true, billingClass: true, billingStatus: true, nonBillable: true },
+    select: {
+      id: true, reference: true, type: true, title: true, completedAt: true, serviceCategory: true, billableUnits: true, billingClass: true, billingStatus: true, nonBillable: true,
+      rush: true, chargePricing: true, chargeCents: true,
+    },
     orderBy: { completedAt: 'asc' },
     take: USAGE_TASKS_MAX + 1,
   });
@@ -209,8 +212,15 @@ export async function getAgencyUsage(db: Db, scope: DeskScope, agencyId: string,
     actor: { id: scope.userId, role: scope.role }, action: 'usage.viewed', entityType: 'Agency', entityId: agency.id, agencyId: agency.id,
     metadata: { period }, ip: ctx.ip, userAgent: ctx.userAgent,
   });
+  // Module 55: overage charges as recorded at completion; amounts only with `billing.prices`.
+  const prices = can(scope, 'billing.prices');
+  const overages = tasks.filter((t) => t.billingClass === 'OVERAGE');
   return {
-    agency, period, truncated,
+    agency, period, truncated, showsPrices: prices,
+    charges: {
+      cents: prices ? overages.reduce((sum, t) => sum + (t.chargeCents ?? 0), 0) : null,
+      toPrice: overages.filter((t) => t.chargeCents === null).length,
+    },
     tasks: tasks.map((t) => {
       const cls: BillingClass | 'PENDING' = t.billingClass ?? (t.nonBillable ? 'NON_BILLABLE' : 'PENDING');
       return {
@@ -219,6 +229,8 @@ export async function getAgencyUsage(db: Db, scope: DeskScope, agencyId: string,
         category: SERVICE_CATEGORY_LABELS[t.serviceCategory ?? 'SERVICE'],
         units: t.billableUnits, billing: cls, billingLabel: BILLING_LABELS[cls],
         invoice: t.billingClass === 'OVERAGE' ? t.billingStatus : null,
+        rush: t.rush,
+        charge: t.billingClass === 'OVERAGE' ? { pricing: t.chargePricing, cents: prices ? t.chargeCents : null } : null,
       };
     }),
   };
