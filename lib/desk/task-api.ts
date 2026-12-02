@@ -107,6 +107,10 @@ function viewFor(scope: DeskScope, task: TaskRow, now: Date) {
           pricing: task.chargePricing,
           ...(can(scope, 'billing.prices') ? { unitCents: task.chargeUnitCents, cents: task.chargeCents } : {}),
         } : null,
+        // Module 56: remarketing is counted in credits: the number set on it (null = by classification), and what it holds.
+        credits: task.serviceCategory === 'REMARKETING' && !task.parentTaskId ? {
+          count: task.creditUnits, reserved: task.creditsReserved ?? 0, used: task.creditsUsed ?? 0,
+        } : null,
       },
     } : {}),
   };

@@ -7,10 +7,12 @@ import { ApiError, api } from '@/components/desk/accounts/account-api';
 import type { ChargePricing } from '@prisma/client';
 import { allowanceCell, auditQuery, describeAction, monthLabel, type AuditQuery } from '@/lib/desk/usage-view';
 import { dollars } from '@/lib/desk/plan-view';
+import type { AgencyCredits } from '@/lib/desk/credit-admin';
+import { CreditsPanel } from './CreditsPanel';
 
 interface Category {
   category: string; label: string; allowance: number | 'unlimited' | null;
-  included: number; overage: number; overageUnbilled: number; nonBillable: number; pending: number; remaining: number | null;
+  included: number; overage: number; overageUnbilled: number; nonBillable: number; pending: number; remaining: number | null; inCredits?: boolean;
 }
 interface AgencyRow {
   id: string; name: string; deskEnabled: boolean;
@@ -27,8 +29,9 @@ interface AgencyTasks {
   agency: { id: string; name: string }; period: string; truncated: boolean;
   tasks: {
     id: string; reference: number; title: string | null; typeLabel: string; completedAt: string | null; category: string; units: number; billing: string; billingLabel: string; invoice: string | null;
-    rush: boolean; charge: { pricing: ChargePricing | null; cents: number | null } | null;
+    rush: boolean; charge: { pricing: ChargePricing | null; cents: number | null } | null; credits: number | null;
   }[];
+  credits: AgencyCredits;
   showsPrices: boolean;
   charges: { cents: number | null; toPrice: number };
 }
@@ -209,6 +212,7 @@ function AgencyLine({ a, showsPrices, open, onToggle, detail, detailError, cols 
                           <td className={t.billing === 'OVERAGE' ? 'text-red-700' : t.billing === 'PENDING' ? 'text-amber-700' : ''}>
                             {t.billingLabel}{t.invoice && t.invoice !== 'UNBILLED' ? ` (${t.invoice.toLowerCase()})` : ''}
                             {t.rush && ' · rush'}
+                            {t.credits ? ` · ${t.credits} credit${t.credits === 1 ? '' : 's'}` : ''}
                             {t.charge && (t.charge.cents !== null ? ` · ${dollars(t.charge.cents)}${t.charge.pricing === 'MINIMUM' ? ' minimum' : ''}` : t.charge.pricing === 'CUSTOM' ? ' · custom price' : t.charge.pricing === 'UNPRICED' ? ' · no price' : '')}
                           </td>
                         </tr>
@@ -216,6 +220,7 @@ function AgencyLine({ a, showsPrices, open, onToggle, detail, detailError, cols 
                     </tbody>
                   </table>
                 )}
+                <CreditsPanel agencyId={detail.agency.id} initial={detail.credits} />
               </div>
             )}
           </td>

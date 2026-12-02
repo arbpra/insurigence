@@ -11,6 +11,8 @@ import { STATUS_LABELS } from './task-statuses';
 export const NOTE_MAX = 5_000;
 export const REVIEW_REASON_MAX = 500;
 export const MAX_UNITS = 50;
+/** Mirrors MAX_CREDIT_UNITS (lib/desk/credits.ts), which is server-only. */
+export const MAX_CREDITS = 50;
 /** A subtask's title, as for any request (lib/desk/tasks.ts). */
 export const SUBTASK_TITLE_MAX = 200;
 
@@ -124,6 +126,8 @@ export interface ReviewState {
   billableUnits: string;
   nonBillable: boolean;
   rush: boolean;
+  /** Module 56: credits a remarketing request takes; empty = by its classification. */
+  credits?: string;
   reason: string;
 }
 
@@ -132,7 +136,7 @@ export interface ReviewState {
  * the reason. Null with a message when there is nothing to send yet.
  */
 export function reviewBody(
-  task: { complexity: TaskComplexity; priority: TaskPriority; billing?: { units: number; nonBillable: boolean; rush?: boolean } | null },
+  task: { complexity: TaskComplexity; priority: TaskPriority; billing?: { units: number; nonBillable: boolean; rush?: boolean; credits?: { count: number | null } | null } | null },
   form: ReviewState,
 ): { body: Record<string, unknown> } | { problem: string } {
   const body: Record<string, unknown> = {};
@@ -144,6 +148,12 @@ export function reviewBody(
     if (units !== task.billing.units) body.billableUnits = units;
     if (form.nonBillable !== task.billing.nonBillable) body.nonBillable = form.nonBillable;
     if (!!form.rush !== !!task.billing.rush) body.rush = !!form.rush;
+    if (task.billing.credits) {
+      const text = (form.credits ?? '').trim();
+      const credits = text ? Number(text) : null;
+      if (text && (!/^\d+$/.test(text) || credits! < 1 || credits! > MAX_CREDITS)) return { problem: `Credits must be a whole number from 1 to ${MAX_CREDITS}, or empty for its classification's.` };
+      if (credits !== task.billing.credits.count) body.creditUnits = credits;
+    }
   }
   if (!Object.keys(body).length) return { problem: 'Change something first.' };
   const reason = form.reason.trim();

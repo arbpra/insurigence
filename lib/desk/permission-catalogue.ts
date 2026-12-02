@@ -47,6 +47,7 @@ export const PERMISSIONS = [
   { key: 'turnaround.view', group: 'Oversight', label: 'Turnaround reports', description: 'Turnaround by pod, person and agency.' },
   { key: 'usage.view', group: 'Oversight', label: 'Allowances and utilization', description: 'Monthly usage against plan allowances, without prices.' },
   { key: 'billing.prices', group: 'Oversight', label: 'Prices and contract amounts', description: 'Plan prices, overage prices and agency contract amounts.' },
+  { key: 'credits.adjust', group: 'Oversight', label: 'Adjust remarketing credits', description: 'Add credits to an agency, or remove available ones, with a reason. Seeing the credits needs Allowances and utilization.' },
   { key: 'audit.view', group: 'Oversight', label: 'Audit log', description: 'Read and export the audit log.' },
   { key: 'dashboard.virtual_ops', group: 'Oversight', label: 'Virtual Operations dashboard', description: 'Workload, productivity, QA, targets and capacity of the pods in reach (for a Pod Leader, the pods they lead). With usage, allowances read-only, never prices.' },
   { key: 'dashboard.agency_ops', group: 'Oversight', label: 'Agency Operations dashboard', description: 'The agencies in reach, Account Manager performance, utilization and work awaiting a billing decision. Never prices.' },
@@ -120,7 +121,7 @@ export const DEFAULT_POSITIONS: readonly DefaultPosition[] = [
   {
     code: 'DIRECTOR_AGENCY_OPS', name: 'Director of Agency Operations', department: 'AGENCY_OPERATIONS', reach: 'ALL', reportsTo: 'COO', legacyRole: null,
     description: 'Oversees Senior Account Managers, Account Managers and the agency relationships, settings, billing and utilization.',
-    permissions: ['requests.assign', 'requests.escalate', 'requests.restrict', 'requests.classify', 'accounts.view', 'accounts.edit', 'messages.agency', 'agencies.setup', 'team.manage', 'workload.view', 'turnaround.view', 'usage.view', 'billing.prices', 'documents.all_categories', 'dashboard.agency_ops', 'classification.set', 'classification.override', 'classification.flag'],
+    permissions: ['requests.assign', 'requests.escalate', 'requests.restrict', 'requests.classify', 'accounts.view', 'accounts.edit', 'messages.agency', 'agencies.setup', 'team.manage', 'workload.view', 'turnaround.view', 'usage.view', 'billing.prices', 'credits.adjust', 'documents.all_categories', 'dashboard.agency_ops', 'classification.set', 'classification.override', 'classification.flag'],
   },
   {
     code: 'SENIOR_AM', name: 'Senior Account Manager', department: 'AGENCY_OPERATIONS', reach: 'SUPERVISED', reportsTo: 'DIRECTOR_AGENCY_OPS', legacyRole: null,
@@ -148,6 +149,8 @@ export const PERMISSION_ADDITIONS: readonly { key: PermissionKey; module: number
   { key: 'classification.override', module: 53, codes: ['COO', 'DIRECTOR_AGENCY_OPS', 'SENIOR_AM'] },
   // Every position: a flag changes nothing, and a manager keeps every permission of the people they manage.
   { key: 'classification.flag', module: 53, codes: ['COO', 'DIRECTOR_VIRTUAL_OPS', 'POD_LEADER', 'VA', 'DIRECTOR_AGENCY_OPS', 'SENIOR_AM', 'AM'] },
+  // Client, 24 Nov 2026: the Director of Agency Operations and the COO adjust allowances and caps within their authority.
+  { key: 'credits.adjust', module: 56, codes: ['COO', 'DIRECTOR_AGENCY_OPS'] },
 ];
 
 /** Reach from widest to narrowest, for showing the widest a person has. */

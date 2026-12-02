@@ -14,12 +14,13 @@ export function monthLabel(period: string): string {
  * One category's month for the table: what was used against the allowance,
  * and a note for overage, what is left, or no allowance set up.
  */
-export function allowanceCell(c: { allowance: number | 'unlimited' | null; included: number; overage: number; pending: number; remaining: number | null }): { used: string; note: string | null } {
+export function allowanceCell(c: { allowance: number | 'unlimited' | null; included: number; overage: number; pending: number; remaining: number | null; inCredits?: boolean }): { used: string; note: string | null } {
   const notes: string[] = [];
   let used: string;
   if (c.allowance === null) {
     used = String(c.included + c.overage);
-    notes.push('no allowance set up');
+    // Module 56: remarketing has no unit allowance; included work was paid in credits.
+    notes.push(c.inCredits ? `${c.included} in credits` : 'no allowance set up');
   } else if (c.allowance === 'unlimited') {
     used = `${c.included} (unlimited)`;
   } else {

@@ -1293,6 +1293,11 @@ model Task {
   /// Price of one unit, rush included. Null when the price is custom or missing.
   chargeUnitCents  Int?
   chargeCents      Int?
+  /// Module 56: remarketing credits. creditUnits is a count set on this request
+  /// (null = by its classification); the others are what the ledger holds for it.
+  creditUnits      Int?
+  creditsReserved  Int?
+  creditsUsed      Int?
 
   startedAt        DateTime?
   completedAt      DateTime?
@@ -1716,6 +1721,71 @@ model DeskCalendar {
   dayStartMinute Int
   dayEndMinute   Int
   updatedAt      DateTime @updatedAt
+}
+
+/// Module 56: remarketing credits given to an agency at once: a month's issue,
+/// or credits added by an adjustment. They expire 90 days after; the oldest
+/// are used first. issued = available + reserved + used + expired + removed.
+model DeskCreditLot {
+  id        String        @id @default(auto()) @map("_id") @db.ObjectId
+  /// monthly:<agency>:<YYYY-MM> (so a month is issued once) or adjust:<agency>:<time>.
+  key       String        @unique
+  agencyId  String        @db.ObjectId
+  kind      CreditLotKind
+  /// "YYYY-MM" of a monthly issue; null for an adjustment.
+  period    String?
+  issuedAt  DateTime
+  expiresAt DateTime
+  /// The month's credits under the plan; issued is less when the balance was at its maximum.
+  entitled  Int           @default(0)
+  issued    Int
+  available Int
+  reserved  Int           @default(0)
+  used      Int           @default(0)
+  expired   Int           @default(0)
+  /// Taken away by an adjustment.
+  removed   Int           @default(0)
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+
+  @@index([agencyId, expiresAt])
+}
+
+/// Module 56: one movement of credits in a lot, for the agency's history.
+model DeskCreditEntry {
+  id        String          @id @default(auto()) @map("_id") @db.ObjectId
+  agencyId  String          @db.ObjectId
+  lotId     String          @db.ObjectId
+  taskId    String?         @db.ObjectId
+  kind      CreditEntryKind
+  units     Int
+  /// Null for the scheduled issue and expiry.
+  actorId   String?         @db.ObjectId
+  /// An adjustment's reason. Never shown to the agency.
+  reason    String?
+  /// When it took effect (an expiry caught up later still has its own date).
+  at        DateTime
+  createdAt DateTime        @default(now())
+
+  @@index([agencyId, at])
+  @@index([taskId])
+}
+
+enum CreditLotKind {
+  MONTHLY
+  ADJUSTMENT
+}
+
+enum CreditEntryKind {
+  ISSUED
+  ADDED
+  REMOVED
+  RESERVED
+  RELEASED
+  USED
+  /// Work reopened after it used credits: they are reserved again.
+  UNUSED
+  EXPIRED
 }
 
 /// When a scheduled Desk job last ran and what it did (Module 41), so a

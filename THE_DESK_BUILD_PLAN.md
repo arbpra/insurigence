@@ -2828,6 +2828,48 @@ Module 1–44 suites re-run: all 43 earlier Desk suites passed (3,688 checks; 3,
 - **A network drop** interrupted one rerun of the suite, which left its temporary records behind. They were backed up and deleted, all from that one run, and the suite then passed again.
 - Full regression: 55 suites, 4,524 checks, all passing, and `tsc` exit 0. The live database had no temporary records afterwards.
 
+**Module 56 — Remarketing credit ledger (✅ complete, 1 Dec 2026)**
+
+**Built:**
+
+- **Credits issued each month** to every agency on a plan: the plan's monthly credits, or the agency's own (Module 54), topped up only to the maximum balance. Each month's credits are issued from the 1st in the Desk time zone and **expire 90 days later**. A month is issued once, however often the issue runs, and a missed month is caught up in order, with the expiries that fell before it.
+- **The balance counts every credit not yet used or expired, reserved ones included,** so starting work never makes room for more credits.
+- **A remarketing request takes 1 credit for small commercial and 3 for middle-market,** per unit, from its classification (Module 53). Someone with **Reclassify and review billing** can set a different number on a request, from 1 to 50, with a reason (the client said middle-market is "generally" 3); clearing it goes back to the classification. Complex / Custom takes none: it is priced individually.
+- **Reserved when work begins** (when the request first goes In Progress), oldest credits first, all or none. **Used on completion**, when the work is included in the plan with no charge. **Given back on cancellation**, or when the request is made non-billable; credits whose 90 days have passed meanwhile expire instead of coming back. **Reserved again** when completed work is reopened.
+- **Not enough credits when work begins:** nothing is reserved and the work goes ahead; at completion it is an overage at the remarketing price (Module 55), unless credits are available by then. A request never mixes credits and a charge.
+- **Changes while in progress** (a new classification or number of credits) are settled at completion: what was reserved is given back and the right number taken, or it becomes an overage.
+- **No classification at completion:** the work waits to be classified, as billing does elsewhere. The scheduled run settles it once the account or request is classified.
+- **Adjustments:** a new permission, **Adjust remarketing credits**, given by default to the COO and the Director of Agency Operations (added once by `db:seed:desk`). They add credits (a new lot, 90 days) or remove available ones, oldest first, from 1 to 100 at a time, with a reason kept in the agency's credit history. An adjustment may take the balance above the maximum, and says so; monthly credits then add nothing until it is below. Refusals and adjustments are logged; the audit entry records the credits, not the reason.
+- **Every movement is recorded:** issued, added, removed, reserved, released, used, reserved again (reopened) and expired, with the request and the person where there is one.
+- **Where it shows:** the agency's line on the Usage page (anyone with **Allowances and utilization**): the balance, the maximum and monthly credits, totals since the start (issued, available, reserved, used, expired, adjusted), each month's credits with what was held back at the maximum, and the latest 50 movements, with the adjustment form for those who may adjust. Each completed remarketing request shows the credits it used, and the Usage overview shows remarketing as counted in credits rather than as missing an allowance. The request's billing card shows the credits a remarketing request takes and holds, with the number in its review.
+- **The scheduled run** catches up every agency's credits and settles completed work waiting for them. It runs straight after the alert check, wherever that runs: the in-app timer (every `DESK_ALERT_CHECK_MINUTES`, 15 on the live site), the cron route and `script/desk-alert-check.ts`. A failure in one never stops the other. Credits are also caught up whenever an agency's credits are read or moved.
+
+**Design decisions and their consequences:**
+
+- **Not enough credits: the work goes ahead as an overage** (decided 1 December). Requiring approval before billable work begins is Module 57.
+- **The number of credits by classification, changeable per request** (decided 1 December).
+- **Reserved credits count toward the maximum** (decided 1 December).
+- **A new ledger starts with its first month:** months before the module went live, or before the agency's plan started, are not issued after the fact.
+- **Released after their 90 days, credits expire** rather than coming back, so a long-running request never extends a credit's life.
+- **Remarketing completed before this module** waited unclassified; the scheduled run now settles it from the credits available, or as an overage.
+- **Credits are counts, not money,** so seeing them needs **Allowances and utilization** only, not prices.
+
+**Not done or limited:**
+
+- **"Released on cancellation unless billable work was performed and approved"** (client): approval is Module 58, so for now cancellation always gives the credits back.
+- **The agency doesn't see its credits yet:** balance alerts for authorised agency users belong with notifications (Module 61).
+- **Only remarketing is counted in credits;** a remarketing subtask or follow-up is non-billable, as before.
+- As in earlier Phase 7 modules, the screens were not seen in a browser.
+
+**Verified:**
+
+- `tsc --noEmit` exit 0. **Database change:** two new collections (credit lots and their movements) and three fields on requests. `db:push` adds them, with the unique key that issues a month once. Requests from before read as holding no credits.
+- **88 tests passed** (`script/verify-desk-credits.ts`): how many credits a request takes; monthly issue, once a month, caught up in order, only to the maximum with reserved credits counted, the agency's own credits and maximum, none before the plan starts or when not set up, no months issued after the fact; 90-day expiry, dated when it fell; reserved when work begins, oldest first, all or none; used on completion, given back on cancellation, reserved again when reopened, kept across waiting; not enough credits, Complex / Custom, no classification and settling once classified; a number set on the request; non-billable work and subtasks never counted; no plan or credits not set up; adjustments with every field checked, removal oldest first, refusals and adjustments logged; who sees the credits; the Usage page, the request page, the route and the scheduled run; and nothing left behind.
+- Earlier suites updated: the permission suite now finds 73 Desk routes, the usage suite expects the new field, and every suite whose temporary agencies are on a plan now also removes their credits.
+- **Fault check: 68 of 70 deliberate faults caught.** The first pass missed six of 68; checks were added or extended for four of them (credits expiring mid-month dated when their 90 days ended, a unit allowance left alone when credit work is reopened, the review permission for a class change with a number of credits, and seeing credits without **Allowances and utilization**), two faults were added for the in-app timer and the one-off script, and all six were caught. The two left can't be seen by a test: a month is only tried again when two runs overlap, which the unique key from `db:push` also prevents, and the issue run always expires old credits before anything can be reserved.
+- **An interrupted run** (the session ended during the affected suites) left two agencies and five users from the task-service suite's setup. They were backed up and deleted.
+- Full regression: **56 suites, 4,612 checks, all passed**, `tsc` clean, and nothing left behind. An earlier full run was cut off when the session ended, leaving one permissions-suite run's agencies, users and requests; they were backed up and deleted by their tag, and the run was resumed from that suite.
+
 ### Phase 3 — Task System Core (17 h)
 
 | # | Module | Hours | Change | Status |
@@ -2882,7 +2924,7 @@ From the client's feedback and answers of 24 November 2026 (Section 11). One par
 | 53 | Account and request classification: Small Commercial / Middle-Market / Complex-Custom on the account, overridable per request; the AM sets it, Senior AM, Director of Agency Operations and COO override with a reason; VAs and Pod Leaders can only flag; audited | 3.5 | 🆕 D1 | ✅ Done |
 | 54 | Plan admin screen: plans, monthly prices, allowances, monthly credits and maximum balance, custom agency plans, the one-time implementation fee; the client's figures entered. Contract fields editable only by CEO / authorised administrators | 4.0 | 🆕 D1 | ✅ Done |
 | 55 | Overage price list: by service, standard / complex, classification, rush +50 %, Complete discounts, custom pricing for Complex / Custom; internal subtasks, routine QA and corrections of our own work never charged | 4.5 | 🆕 D1 | ✅ Done |
-| 56 | Remarketing credit ledger: monthly issue, 90-day expiry, oldest first, maximum balance per plan with agency overrides; reserved when work begins, used on completion, released on cancellation; issued / available / reserved / used / expired / adjusted | 6.0 | 🆕 D1 | ⬜ To do |
+| 56 | Remarketing credit ledger: monthly issue, 90-day expiry, oldest first, maximum balance per plan with agency overrides; reserved when work begins, used on completion, released on cancellation; issued / available / reserved / used / expired / adjusted | 6.0 | 🆕 D1 | ✅ Done |
 | 57 | Agency overage authorisation: agency settings (authorise standard overages automatically, require approval before billable work begins, monthly and per-request limits, which agency users may authorise); the request waits for authorisation when required | 6.0 | 🆕 D1 | ⬜ To do |
 | 58 | Internal charge approval: usage counts on completion, the charge stays pending; VA flags, Pod Leader verifies, AM reviews, Senior AM / Director / COO approve, adjust or waive within configurable limits per agency per month; approved charges become eligible for invoicing (invoicing itself stays out of scope, Q6); audited | 6.0 | 🆕 D1 | ⬜ To do |
 | 59 | Document categories separate from sensitivity: 11 configurable categories; sensitivity stays the access control; existing documents migrated | 4.0 | ✏️ D3 | ⬜ To do |

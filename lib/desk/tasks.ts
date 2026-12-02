@@ -20,7 +20,8 @@ import { accountClassOf, classRights, settleRequestFlags } from './classificatio
 import { isServiceClass, mayChange } from './classification-view';
 import { can, DeskAccessError, getTaskForScope, isStaffScope, isObjectId, resolveDeskScope, resolveSubmission, scopeIn, taskWhere, worksThroughPod, type DeskScope } from './access';
 import { defaultBilling } from './billing';
-import { completionPeriod, decideBilling, giveBack, type BillingDecision } from './billing-capture';
+import { completionPeriod, decideBilling, giveBack, planCreditBilling, settleCreditBilling, type BillingDecision, type CreditPlan } from './billing-capture';
+import { creditTerms, creditsNeeded, isCreditWork, MAX_CREDIT_UNITS, releaseCredits, reserveCredits, syncCredits, unuseCredits } from './credits';
 import { chargeFields, classNow, priceOverage } from './charges';
 import type { Charge } from './pricing';
 import {
@@ -407,17 +408,31 @@ export async function changeTaskStatus(
   Object.assign(data, clock.data);
 
   // Billing: classified once, at completion; undone if the task is reopened.
+  // Module 56: remarketing is counted in credits, which move inside the transaction below.
+  const credit = isCreditWork(task);
   let billing: BillingDecision | null = null;
   let charge: Charge | null = null;
+  let creditPlan: CreditPlan | null = null;
   if (toStatus === 'COMPLETED') {
-    billing = await decideBilling(db, task, completionPeriod(now, calendar.timeZone));
     // Module 55: the classification that applied, and an overage priced from the list as it is now.
     const serviceClass = await classNow(db, task);
-    if (billing.billingClass === 'OVERAGE') charge = await priceOverage(db, task, serviceClass);
-    Object.assign(data, {
-      billingClass: billing.billingClass, billingStatus: billing.billingStatus, billingPeriod: billing.billingPeriod,
-      billedServiceClass: serviceClass, ...chargeFields(charge),
-    });
+    if (credit) creditPlan = await planCreditBilling(db, task, serviceClass, now, calendar.timeZone);
+    else {
+      billing = await decideBilling(db, task, completionPeriod(now, calendar.timeZone));
+      if (billing.billingClass === 'OVERAGE') charge = await priceOverage(db, task, serviceClass);
+      Object.assign(data, { billingClass: billing.billingClass, billingStatus: billing.billingStatus, billingPeriod: billing.billingPeriod, ...chargeFields(charge) });
+    }
+    data.billedServiceClass = serviceClass;
+  }
+  // Credits are reserved when work begins, if the request holds none and its number is known.
+  let reserve = 0;
+  if (credit && toStatus === 'IN_PROGRESS' && !task.creditsReserved && !task.creditsUsed) {
+    const terms = await creditTerms(db, task.agencyId);
+    const need = creditsNeeded(task, await classNow(db, task));
+    if (terms?.monthly !== null && terms && need.kind === 'CREDITS') {
+      await syncCredits(db, task.agencyId, now, calendar.timeZone);
+      reserve = need.credits;
+    }
   }
   const reopened = from === 'COMPLETED' && task.billingPeriod ? task : null;
   // Completing a request starts its follow-ups (Module 39), saved with the completion.
@@ -425,7 +440,7 @@ export async function changeTaskStatus(
   if (reopened) Object.assign(data, { billingClass: null, billingStatus: null, billingPeriod: null, billedServiceClass: null, ...chargeFields(null) });
 
   const agencyFacing = agencyStatus(from) !== agencyStatus(toStatus);
-  const metadata = {
+  const metadata: Record<string, unknown> = {
     ...(clock.meta ? { clock: clock.meta } : {}),
     // The charge's pricing, never its amount: the history and audit log are read by people who may not see prices.
     ...(billing ? { billing: { class: billing.billingClass, reason: billing.reason, period: billing.billingPeriod, ...(charge ? { pricing: charge.pricing } : {}) } } : {}),
@@ -434,6 +449,25 @@ export async function changeTaskStatus(
   let saved: Task;
   try {
     saved = await inTransaction(db, async (tx) => {
+      // Module 56: the credits move with the status change, or not at all.
+      if (creditPlan) {
+        const period = completionPeriod(now, calendar.timeZone);
+        const settled = await settleCreditBilling(tx, task, creditPlan, period, now, scope.userId);
+        Object.assign(data, settled.data);
+        metadata.billing = { class: settled.data.billingClass, reason: settled.reason, period, ...(settled.charge ? { pricing: settled.charge.pricing } : {}) };
+        if (settled.credits) metadata.credits = settled.credits;
+      } else if (reserve) {
+        const ok = await reserveCredits(tx, task, reserve, now, scope.userId);
+        if (ok) data.creditsReserved = reserve;
+        metadata.credits = ok ? { reserved: reserve } : { short: reserve };
+      } else if (credit && toStatus === 'CANCELLED' && task.creditsReserved) {
+        data.creditsReserved = null;
+        metadata.credits = { released: await releaseCredits(tx, task, now, scope.userId) };
+      } else if (credit && reopened && task.creditsUsed) {
+        const back = await unuseCredits(tx, task, now, scope.userId);
+        Object.assign(data, { creditsUsed: null, creditsReserved: back || null });
+        metadata.credits = { reservedAgain: back };
+      }
       // Only applies if nobody changed the status since it was read.
       const { count } = await tx.task.updateMany({ where: { id: task.id, status: from }, data });
       if (count !== 1) throw conflict(CHANGED_ELSEWHERE);
@@ -465,7 +499,7 @@ export async function changeTaskStatus(
           taskId: task.id, agencyId: task.agencyId, actorId: scope.userId, kind: 'STATUS_CHANGED',
           visibility: agencyFacing ? 'AGENCY' : 'INTERNAL',
           fromStatus: from, toStatus, body: reason,
-          ...(Object.keys(metadata).length ? { metadata } : {}),
+          ...(Object.keys(metadata).length ? { metadata: metadata as Prisma.InputJsonObject } : {}),
         },
       });
       await recordAudit(tx, {
@@ -484,8 +518,8 @@ export async function changeTaskStatus(
     if (billing?.consumed) await giveBack(db, task.agencyId, billing.billingPeriod, task.serviceCategory ?? 'SERVICE', billing.consumed);
     throw err;
   }
-  // Reopened after counting toward the allowance: give the units back.
-  if (reopened?.billingClass === 'INCLUDED') {
+  // Reopened after counting toward the allowance: give the units back. Credits went back in the transaction.
+  if (reopened?.billingClass === 'INCLUDED' && !credit) {
     await giveBack(db, reopened.agencyId, reopened.billingPeriod!, reopened.serviceCategory ?? 'SERVICE', Math.max(0, reopened.billableUnits))
       .catch((err) => console.error('[desk/tasks] could not return allowance units', err));
   }
@@ -832,6 +866,8 @@ export interface ReviewInput {
   nonBillable?: unknown;
   /** Module 55: the agency asked for rush; an overage then carries the price's rush surcharge. */
   rush?: unknown;
+  /** Module 56: credits this remarketing request takes; null goes back to its classification's. */
+  creditUnits?: unknown;
   /** Module 53: this request's own classification; null goes back to the account's. */
   serviceClass?: unknown;
   reason?: unknown;
@@ -852,7 +888,7 @@ export async function reviewTask(db: Db, scope: DeskScope, taskId: string, input
   scope = scopeIn(scope, task.agencyId, task.podId);
   // Module 53: the classification has its own permissions; everything else needs `requests.classify`.
   const classes = input.serviceClass !== undefined;
-  const others = (['complexity', 'priority', 'billableUnits', 'nonBillable', 'rush'] as const).some((k) => input[k] !== undefined);
+  const others = (['complexity', 'priority', 'billableUnits', 'nonBillable', 'rush', 'creditUnits'] as const).some((k) => input[k] !== undefined);
   const accountClass = classes ? await accountClassOf(db, task.insuredId) : null;
   await checkRules(db, scope, task, { op: 'review', ...(classes ? { serviceClass: true } : {}) }, ctx, async () => {
     if ((others || !classes) && !can(scope, 'requests.classify')) throw forbidden('Your position does not allow reclassifying work or changing its billing.');
@@ -898,11 +934,22 @@ export async function reviewTask(db: Db, scope: DeskScope, taskId: string, input
     if (input.rush && task.parentTaskId) throw bad('Rush is set on the request, not on its subtasks.');
     if (input.rush !== task.rush) { from.rush = task.rush; to.rush = input.rush; }
   }
+  if (input.creditUnits !== undefined) {
+    if (task.serviceCategory !== 'REMARKETING' || task.parentTaskId) throw bad('Only a remarketing request is counted in credits.');
+    const n = input.creditUnits;
+    if (n !== null && (typeof n !== 'number' || !Number.isInteger(n) || n < 1 || n > MAX_CREDIT_UNITS)) {
+      throw bad(`Credits must be a whole number from 1 to ${MAX_CREDIT_UNITS}, or by its classification.`);
+    }
+    if (n !== task.creditUnits) { from.creditUnits = task.creditUnits; to.creditUnits = n as number | null; }
+  }
   if (!Object.keys(to).length) throw bad('Nothing has changed.');
   const reason = cleanText(input.reason, 'Reason', 500, true)!;
 
   const now = new Date();
   const data: Prisma.TaskUncheckedUpdateManyInput = { ...to, lastActivityAt: now };
+  // Module 56: made non-billable, it gives its reserved credits back. Other changes are settled at completion.
+  const release = to.nonBillable === true && !!task.creditsReserved;
+  if (release) data.creditsReserved = null;
   let due: { from: string | null; to: string | null; targetFrom: string | null; targetTo: string | null } | null = null;
   if ('complexity' in to || 'priority' in to) {
     const complexity = (to.complexity ?? task.complexity) as TaskComplexity;
@@ -934,7 +981,8 @@ export async function reviewTask(db: Db, scope: DeskScope, taskId: string, input
   return inTransaction(db, async (tx) => {
     const { count } = await tx.task.updateMany({ where: { id: task.id, status: task.status, updatedAt: task.updatedAt }, data });
     if (count !== 1) throw conflict(CHANGED_ELSEWHERE);
-    const details = { from, to, ...(due ? { dueAtFrom: due.from, dueAtTo: due.to } : {}), ...('serviceClass' in to ? { accountClass } : {}) };
+    const released = release ? await releaseCredits(tx, task, now, scope.userId) : 0;
+    const details = { from, to, ...(released ? { creditsReleased: released } : {}), ...(due ? { dueAtFrom: due.from, dueAtTo: due.to } : {}), ...('serviceClass' in to ? { accountClass } : {}) };
     const flagsClosed = 'serviceClass' in to ? await settleRequestFlags(tx, scope, task.id, (to.serviceClass ?? accountClass) as ServiceClass | null, now) : 0;
     await tx.taskEvent.create({
       data: { taskId: task.id, agencyId: task.agencyId, actorId: scope.userId, kind: 'RECLASSIFIED', body: reason, metadata: details },

@@ -54,6 +54,9 @@ async function wipe() {
   await prisma.deskAuditLog.deleteMany({ where: { OR: [{ agencyId }, { actorId: { in: cleanup.userIds } }, { entityType: { startsWith: TAG } }] } });
   await prisma.session.deleteMany({ where: { userId: { in: cleanup.userIds } } });
   await prisma.user.deleteMany({ where: { id: { in: cleanup.userIds } } });
+  // Module 56: credits caught up for its agencies (opening usage, or remarketing work).
+  await prisma.deskCreditEntry.deleteMany({ where: { agencyId } });
+  await prisma.deskCreditLot.deleteMany({ where: { agencyId } });
   await prisma.agency.deleteMany({ where: { id: agencyId } });
 }
 
@@ -162,7 +165,7 @@ function pureLogic() {
     const a = rowOf(A.id);
     const cat = (r: typeof a, c: ServiceCategory) => r.categories.find((x) => x.category === c)!;
     ok('the month asked for, and the months offered', u.period === P && u.periods.length === 12 && u.periods[0] === billingPeriodOf(new Date(), cal.timeZone));
-    ok('COIs: included 4 of 10, 6 left; 3 over, 1 of them not yet invoiced', JSON.stringify(cat(a, 'COI')) === JSON.stringify({ category: 'COI', label: 'COIs', allowance: 10, included: 4, overage: 3, overageUnbilled: 1, nonBillable: 0, pending: 0, remaining: 6 }), cat(a, 'COI'));
+    ok('COIs: included 4 of 10, 6 left; 3 over, 1 of them not yet invoiced', JSON.stringify(cat(a, 'COI')) === JSON.stringify({ category: 'COI', label: 'COIs', allowance: 10, included: 4, overage: 3, overageUnbilled: 1, nonBillable: 0, pending: 0, remaining: 6, inCredits: false }), cat(a, 'COI'));
     ok('endorsements: the agency\'s own allowance (5) over the plan\'s (2), used up', cat(a, 'ENDORSEMENT').allowance === 5 && cat(a, 'ENDORSEMENT').included === 5 && cat(a, 'ENDORSEMENT').remaining === 0);
     ok('renewals: unlimited, nothing "left"', cat(a, 'RENEWAL').allowance === 'unlimited' && cat(a, 'RENEWAL').included === 2 && cat(a, 'RENEWAL').remaining === null);
     ok('a category the plan has no allowance for: shown as not set up', cat(a, 'REMARKETING').allowance === null && cat(a, 'REMARKETING').included === 0);

@@ -10,7 +10,7 @@ import { CHARGE_PRICING_LABELS } from '@/lib/desk/pricing';
 import { SENSITIVITY_LABELS } from '@/lib/desk/need-to-know';
 import { CATEGORY_HINTS, DOCUMENT_ACCEPT, DOCUMENT_KINDS_TEXT, formatBytes, precheckDocument } from '@/lib/desk/document-files';
 import { STATUS_LABELS, moveLabel, needsReason, reasonPrompt } from '@/lib/desk/task-statuses';
-import { MAX_UNITS, NOTE_MAX, REVIEW_REASON_MAX, SUBTASK_TITLE_MAX, eventLines, eventTitle, reviewBody, type ReviewState, type StaffEvent } from '@/lib/desk/task-workspace';
+import { MAX_CREDITS, MAX_UNITS, NOTE_MAX, REVIEW_REASON_MAX, SUBTASK_TITLE_MAX, eventLines, eventTitle, reviewBody, type ReviewState, type StaffEvent } from '@/lib/desk/task-workspace';
 import { PRIORITY_BADGE, dueLabel } from '@/lib/desk/queue-view';
 import { ApiError, api } from '@/components/desk/accounts/account-api';
 import { TaskClassificationCard, type TaskClassificationView } from './TaskClassificationCard';
@@ -32,6 +32,7 @@ interface Detail {
   billing?: {
     serviceCategory: keyof typeof SERVICE_CATEGORY_LABELS | null; units: number; nonBillable: boolean; class: string | null; status: string | null; period: string | null;
     rush: boolean; charge: { pricing: ChargePricing; unitCents?: number | null; cents?: number | null } | null;
+    credits: { count: number | null; reserved: number; used: number } | null;
   };
   permissions: { statusMoves: TaskStatus[]; pickUp: boolean; release: boolean; assign: boolean; review: boolean; addDocuments: boolean; addSubtask: boolean; escalate?: boolean; movePod?: boolean; restrict?: boolean };
   /** For managers: the pods it can be moved to (Module 40). */
@@ -98,7 +99,7 @@ export function TaskWorkspace({ taskId, userId }: { taskId: string; userId: stri
 
   // The review form starts from the task as it is now.
   useEffect(() => {
-    if (task) setReview({ complexity: task.complexity, priority: task.priority, billableUnits: String(task.billing?.units ?? 1), nonBillable: !!task.billing?.nonBillable, rush: !!task.billing?.rush, reason: '' });
+    if (task) setReview({ complexity: task.complexity, priority: task.priority, billableUnits: String(task.billing?.units ?? 1), nonBillable: !!task.billing?.nonBillable, rush: !!task.billing?.rush, credits: task.billing?.credits?.count != null ? String(task.billing.credits.count) : '', reason: '' });
   }, [task]);
 
   /**
@@ -528,6 +529,13 @@ export function TaskWorkspace({ taskId, userId }: { taskId: string; userId: stri
                 {task.billing.class ? ` · ${task.billing.class === 'INCLUDED' ? 'Included in the plan' : task.billing.class === 'OVERAGE' ? 'Overage' : 'Non-billable'}${task.billing.period ? ` (${task.billing.period})` : ''}` : task.status === 'COMPLETED' ? ' · not classified yet: the agency has no plan allowance for this' : ' · decided when completed'}
                 {task.billing.rush && ' · Rush'}
               </p>
+              {task.billing.credits && (
+                <p className="text-sm text-slate-600 mb-3" data-testid="desk-task-credits">
+                  Remarketing credits: {task.billing.credits.count != null ? `${task.billing.credits.count}, set on this request` : '1 for small commercial, 3 for middle-market (per unit); Complex / Custom is priced individually'}
+                  {task.billing.credits.used ? ` · ${task.billing.credits.used} used` : task.billing.credits.reserved ? ` · ${task.billing.credits.reserved} reserved` : ''}
+                  . Without enough credits when work begins, it is charged as an overage.
+                </p>
+              )}
               {task.billing.charge && (
                 <p className="text-sm text-slate-600 mb-3" data-testid="desk-task-charge">
                   Charge: {task.billing.charge.cents != null ? `${dollars(task.billing.charge.cents)}${task.billing.units > 1 && task.billing.charge.unitCents != null ? ` (${task.billing.units} × ${dollars(task.billing.charge.unitCents)})` : ''} · ` : ''}
@@ -558,6 +566,11 @@ export function TaskWorkspace({ taskId, userId }: { taskId: string; userId: stri
                       <label className="flex items-end gap-2 text-sm text-slate-700 pb-2">
                         <input type="checkbox" checked={review.rush} onChange={(e) => setReview({ ...review, rush: e.target.checked })} data-testid="desk-task-review-rush" />
                         Rush, at the agency&apos;s request (adds the rush surcharge to an overage)
+                      </label>
+                    )}
+                    {task.billing.credits && (
+                      <label className="text-sm text-slate-700">Credits it takes
+                        <input type="number" min={1} max={MAX_CREDITS} placeholder="By classification" className={`${INPUT} w-full mt-1`} value={review.credits ?? ''} onChange={(e) => setReview({ ...review, credits: e.target.value })} data-testid="desk-task-review-credits" />
                       </label>
                     )}
                   </div>

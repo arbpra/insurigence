@@ -30,6 +30,8 @@ async function wipe() {
     const ap = await prisma.agencyDeskPlan.findMany({ where: { agencyId: cleanup.agencyId }, select: { id: true } });
     await prisma.agencyAllowanceOverride.deleteMany({ where: { agencyDeskPlanId: { in: ap.map((a) => a.id) } } });
     await prisma.agencyDeskPlan.deleteMany({ where: { agencyId: cleanup.agencyId } });
+    await prisma.deskCreditEntry.deleteMany({ where: { agencyId: cleanup.agencyId } });
+    await prisma.deskCreditLot.deleteMany({ where: { agencyId: cleanup.agencyId } });
     await prisma.agency.deleteMany({ where: { id: cleanup.agencyId } });
   }
   await prisma.deskPlanAllowance.deleteMany({ where: { planId: { in: cleanup.planIds } } });

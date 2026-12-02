@@ -89,6 +89,9 @@ async function wipe() {
   await prisma.deskPosition.updateMany({ where: { id: { in: positions } }, data: { reportsToId: null } });
   await prisma.deskPosition.deleteMany({ where: { id: { in: positions } } });
   await prisma.user.deleteMany({ where: { id: { in: cleanup.userIds } } });
+  // Module 56: credits caught up for its agencies (opening usage, or remarketing work).
+  await prisma.deskCreditEntry.deleteMany({ where: { agencyId } });
+  await prisma.deskCreditLot.deleteMany({ where: { agencyId } });
   await prisma.agency.deleteMany({ where: { id: agencyId } });
 }
 
@@ -162,7 +165,7 @@ async function call(route: Route, method: Method, token: string | null, params: 
     const R = (path: string) => { const r = routes.find((x) => x.path === path); if (!r) throw new Error(`no route ${path}`); return r; };
 
     section('The routes');
-    ok('every Desk route found on disk (72)', routes.length === 72, routes.length);
+    ok('every Desk route found on disk (73)', routes.length === 73, routes.length);
     ok('each one goes through a Desk guard, or is the scheduler\'s door', routes.every((r) => r.cron || /desk(User|Admin)Request\(prisma, request/.test(readFileSync(r.file, 'utf8'))),
       routes.filter((r) => !r.cron && !/desk(User|Admin)Request\(prisma, request/.test(readFileSync(r.file, 'utf8'))).map((r) => r.path));
     ok('…and the guard comes before any database work in every handler', routes.filter((r) => !r.cron).every((r) => {
@@ -359,7 +362,7 @@ async function call(route: Route, method: Method, token: string | null, params: 
       // Workload and usage cover every agency, so they also need a position that reaches every agency.
       // Since Module 51, a Pod Leader is let into the workload too, for the pods they lead.
       const EVERY_AGENCY = routes.filter((r) => /everyAgency: true/.test(readFileSync(r.file, 'utf8'))).map((r) => r.path);
-      ok('workload and usage are the pages that need every agency', EVERY_AGENCY.sort().join() === ['/api/desk/usage', '/api/desk/usage/[agencyId]', '/api/desk/workload', '/api/desk/workload/bulk'].join(), EVERY_AGENCY);
+      ok('workload and usage are the pages that need every agency', EVERY_AGENCY.sort().join() === ['/api/desk/usage', '/api/desk/usage/[agencyId]', '/api/desk/usage/[agencyId]/credits', '/api/desk/workload', '/api/desk/workload/bulk'].join(), EVERY_AGENCY);
       const FOR_LEADS = routes.filter((r) => /podLeads: true/.test(readFileSync(r.file, 'utf8'))).map((r) => r.path);
       ok('…and the routes that also open to Pod Leaders, for their pods: the workload (Module 51) and the dashboards (Module 52)', FOR_LEADS.sort().join() === ['/api/desk/dashboards', '/api/desk/workload', '/api/desk/workload/bulk'].join(), FOR_LEADS);
       const leadsPod: Record<string, boolean> = { lead: true, amPod: true };

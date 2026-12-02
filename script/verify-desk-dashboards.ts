@@ -68,6 +68,9 @@ async function wipe() {
   await prisma.deskAuditLog.deleteMany({ where: { OR: [{ agencyId }, { actorId: userId }, { entityId: userId }, { entityId: podId }] } });
   await prisma.session.deleteMany({ where: { userId } });
   await prisma.user.deleteMany({ where: { OR: [{ id: userId }, { email: { startsWith: TAG } }] } });
+  // Module 56: credits caught up for its agencies (opening usage, or remarketing work).
+  await prisma.deskCreditEntry.deleteMany({ where: { agencyId } });
+  await prisma.deskCreditLot.deleteMany({ where: { agencyId } });
   await prisma.agency.deleteMany({ where: { id: agencyId } });
 }
 

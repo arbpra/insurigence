@@ -14,6 +14,7 @@ import { can, DeskAccessError, isObjectId, taskWhere, type DeskScope, type Guard
 import { recordAudit } from './audit';
 import { SERVICE_CATEGORY_LABELS, billingPeriodOf, resolveAllowance, resolveManagedAccounts } from './billing';
 import { loadBusinessCalendar } from './business-time';
+import { agencyCredits } from './credit-admin';
 import { TASK_TYPE_LABELS } from './service-levels';
 import { BILLING_UNCLASSIFIED } from './task-filters';
 
@@ -62,6 +63,8 @@ export interface CategoryUsage {
   pending: number;
   /** Units of the allowance left this month; null when unlimited or not set up. */
   remaining: number | null;
+  /** Module 56: counted in remarketing credits, not units. */
+  inCredits: boolean;
 }
 
 type Totals = { units: number; unbilled: number };
@@ -86,6 +89,7 @@ export function categoryUsage(
       nonBillable: t.NON_BILLABLE?.units ?? 0,
       pending: t.PENDING?.units ?? 0,
       remaining: typeof allowance === 'number' ? Math.max(0, allowance - included) : null,
+      inCredits: category === 'REMARKETING',
     };
   });
 }
@@ -199,7 +203,7 @@ export async function getAgencyUsage(db: Db, scope: DeskScope, agencyId: string,
     where: { agencyId, status: 'COMPLETED', billingPeriod: period },
     select: {
       id: true, reference: true, type: true, title: true, completedAt: true, serviceCategory: true, billableUnits: true, billingClass: true, billingStatus: true, nonBillable: true,
-      rush: true, chargePricing: true, chargeCents: true,
+      rush: true, chargePricing: true, chargeCents: true, creditsUsed: true,
     },
     orderBy: { completedAt: 'asc' },
     take: USAGE_TASKS_MAX + 1,
@@ -217,6 +221,8 @@ export async function getAgencyUsage(db: Db, scope: DeskScope, agencyId: string,
   const overages = tasks.filter((t) => t.billingClass === 'OVERAGE');
   return {
     agency, period, truncated, showsPrices: prices,
+    // Module 56: remarketing credits, caught up to now.
+    credits: await agencyCredits(db, scope, agencyId, now),
     charges: {
       cents: prices ? overages.reduce((sum, t) => sum + (t.chargeCents ?? 0), 0) : null,
       toPrice: overages.filter((t) => t.chargeCents === null).length,
@@ -230,6 +236,7 @@ export async function getAgencyUsage(db: Db, scope: DeskScope, agencyId: string,
         units: t.billableUnits, billing: cls, billingLabel: BILLING_LABELS[cls],
         invoice: t.billingClass === 'OVERAGE' ? t.billingStatus : null,
         rush: t.rush,
+        credits: t.creditsUsed ?? null,
         charge: t.billingClass === 'OVERAGE' ? { pricing: t.chargePricing, cents: prices ? t.chargeCents : null } : null,
       };
     }),
