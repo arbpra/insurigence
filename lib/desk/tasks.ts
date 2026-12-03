@@ -19,10 +19,11 @@ import { recordAudit } from './audit';
 import { accountClassOf, classRights, settleRequestFlags } from './classification';
 import { isServiceClass, mayChange } from './classification-view';
 import { can, DeskAccessError, getTaskForScope, isStaffScope, isObjectId, resolveDeskScope, resolveSubmission, scopeIn, taskWhere, worksThroughPod, type DeskScope } from './access';
-import { defaultBilling } from './billing';
+import { billingPeriodOf, defaultBilling } from './billing';
 import { completionPeriod, decideBilling, giveBack, planCreditBilling, settleCreditBilling, type BillingDecision, type CreditPlan } from './billing-capture';
 import { creditTerms, creditsNeeded, isCreditWork, MAX_CREDIT_UNITS, releaseCredits, reserveCredits, syncCredits, unuseCredits } from './credits';
 import { chargeFields, classNow, priceOverage } from './charges';
+import { AUTH_NOTE_MAX, AUTH_REQUEST_TEXT, loadOverageSettings, mayAuthorise, startGate, type Gate } from './overage-authorisation';
 import type { Charge } from './pricing';
 import {
   addBusinessMinutes, businessMinutesBetween, computeDueAt, extendForPause, loadBusinessCalendar, type BusinessCalendar,
@@ -353,9 +354,15 @@ export async function createSubtask(db: Db, scope: DeskScope, parentId: string, 
  * Waiting and cancelling need a reason. The agency is shown it only when it's
  * addressed to them: what is needed from them, or why a request was cancelled
  * (lib/desk/task-api.ts). A concurrent change is a 409, never a silent overwrite.
+ *
+ * Module 57: when work is about to begin and the agency requires approval of
+ * overages, an expected overage is authorised automatically or the request
+ * waits on the agency instead (lib/desk/overage-authorisation.ts). While it
+ * waits, only cancelling or starting again (checked again) are possible.
+ * `authorisation` is the agency's answer, from decideAuthorisation only.
  */
 export async function changeTaskStatus(
-  db: Db, scope: DeskScope, taskId: string, to: string, opts: { reason?: string | null } = {}, ctx: Ctx = {}
+  db: Db, scope: DeskScope, taskId: string, to: string, opts: { reason?: string | null; authorisation?: 'AUTHORISED' | 'DECLINED' } = {}, ctx: Ctx = {}
 ): Promise<Task> {
   const task = await getTaskForScope(db, scope, taskId, ctx);
   scope = scopeIn(scope, task.agencyId, task.podId);
@@ -363,8 +370,11 @@ export async function changeTaskStatus(
   const toStatus = to as TaskStatus;
   const from = task.status;
 
+  const deciding = opts.authorisation;
   await checkRules(db, scope, task, { op: 'status', from, to: toStatus }, ctx, async () => {
     if (scope.kind === 'AGENCY') {
+      // The agency's answer to an authorisation request: decideAuthorisation checked who may give it.
+      if (deciding) return;
       if (toStatus !== 'CANCELLED' || (from !== 'NEW' && from !== 'ASSIGNED')) {
         throw forbidden('Your agency can cancel a request until work starts. For anything else, message your Account Manager.');
       }
@@ -377,8 +387,14 @@ export async function changeTaskStatus(
       throw forbidden('Only an Account Manager can reopen a closed task.');
     }
   });
+  const pendingAuth = task.overageAuth === 'PENDING';
+  if (deciding && (!pendingAuth || from !== 'WAITING_ON_AGENCY')) throw conflict('This request is not waiting for an authorisation.');
+  if (!deciding && pendingAuth && toStatus !== 'CANCELLED' && toStatus !== 'IN_PROGRESS') {
+    throw conflict('This request is waiting for the agency to authorise the overage. Start it again once they have, or cancel it.');
+  }
   if (from === toStatus) throw conflict(`The task is already ${STATUS_LABELS[from].toLowerCase()}.`);
-  if (!canTransition(from, toStatus)) throw conflict(`A task cannot go from ${STATUS_LABELS[from]} to ${STATUS_LABELS[toStatus]}.`);
+  // Authorised with nobody holding it: back to the queue.
+  if (!canTransition(from, toStatus) && !(deciding === 'AUTHORISED' && toStatus === 'NEW')) throw conflict(`A task cannot go from ${STATUS_LABELS[from]} to ${STATUS_LABELS[toStatus]}.`);
   if (toStatus === 'IN_PROGRESS' && !task.assigneeId) throw conflict('Assign the task before starting it.');
   if (from === 'COMPLETED' && task.billingStatus === 'BILLED') {
     throw conflict('This work has been invoiced and cannot be reopened. File a new request instead.');
@@ -396,6 +412,15 @@ export async function changeTaskStatus(
 
   const now = new Date();
   const calendar = await loadBusinessCalendar(db);
+  // Module 57: before work begins, the agency's authorisation of an expected overage.
+  let gate: Gate = { kind: 'GO' };
+  if (toStatus === 'IN_PROGRESS' && !deciding && !task.startedAt && task.overageAuth !== 'AUTHORISED') {
+    gate = await startGate(db, task, now, calendar);
+    if (gate.kind === 'HOLD') {
+      if (pendingAuth) throw conflict('The agency has not authorised the overage yet.');
+      return holdForAuthorisation(db, scope, task, gate, now, calendar, ctx);
+    }
+  }
   const data: Prisma.TaskUncheckedUpdateManyInput = { status: toStatus, lastActivityAt: now };
   if (toStatus === 'IN_PROGRESS' && !task.startedAt) data.startedAt = now;
   if (toStatus === 'COMPLETED') data.completedAt = now;
@@ -446,6 +471,20 @@ export async function changeTaskStatus(
     ...(billing ? { billing: { class: billing.billingClass, reason: billing.reason, period: billing.billingPeriod, ...(charge ? { pricing: charge.pricing } : {}) } } : {}),
     ...(reopened ? { billingUndone: { class: reopened.billingClass, period: reopened.billingPeriod } } : {}),
   };
+  if (gate.kind === 'AUTO') {
+    Object.assign(data, gate.data);
+    Object.assign(metadata, gate.meta);
+  } else if (deciding) {
+    Object.assign(data, {
+      overageAuth: deciding, overageAuthAuto: false, overageAuthDecidedAt: now, overageAuthById: scope.userId,
+      overageAuthPeriod: deciding === 'AUTHORISED' ? billingPeriodOf(now, calendar.timeZone) : null,
+    });
+    metadata.authorisation = { status: deciding, pricing: task.overageEstimatePricing ?? null };
+  } else if (pendingAuth) {
+    // Cancelled while waiting, or started again and no longer needed.
+    Object.assign(data, { overageAuth: null, overageAuthRequestedAt: null, overageEstimatePricing: null, overageEstimateCents: null, overageAuthChasedAt: null });
+    metadata.authorisation = { status: toStatus === 'CANCELLED' ? 'WITHDRAWN' : 'NOT_NEEDED' };
+  }
   let saved: Task;
   try {
     saved = await inTransaction(db, async (tx) => {
@@ -527,6 +566,38 @@ export async function changeTaskStatus(
 }
 
 /**
+ * Module 57: instead of starting, the request waits on the agency to authorise
+ * an expected overage. Its clock stops as for any wait on the agency. The
+ * agency is told why, without the amount (every agency user on the request
+ * reads it); its authorisers see the amount on the request.
+ */
+async function holdForAuthorisation(
+  db: Db, scope: DeskScope, task: Task, gate: Extract<Gate, { kind: 'HOLD' }>, now: Date, calendar: Awaited<ReturnType<typeof loadBusinessCalendar>>, ctx: Ctx
+): Promise<Task> {
+  const clock = clockChange(task, 'WAITING_ON_AGENCY', now, calendar);
+  return inTransaction(db, async (tx) => {
+    const { count } = await tx.task.updateMany({
+      where: { id: task.id, status: task.status },
+      data: { status: 'WAITING_ON_AGENCY', lastActivityAt: now, ...clock.data, ...gate.data },
+    });
+    if (count !== 1) throw conflict(CHANGED_ELSEWHERE);
+    const metadata = { ...gate.meta, ...(clock.meta ? { clock: clock.meta } : {}) };
+    await tx.taskEvent.create({
+      data: {
+        taskId: task.id, agencyId: task.agencyId, actorId: scope.userId, kind: 'STATUS_CHANGED', visibility: 'AGENCY',
+        fromStatus: task.status, toStatus: 'WAITING_ON_AGENCY', body: AUTH_REQUEST_TEXT, metadata,
+      },
+    });
+    await recordAudit(tx, {
+      actor: actorOf(scope), action: 'task.authorisation_requested', entityType: 'Task', entityId: task.id, agencyId: task.agencyId,
+      metadata: { reference: task.reference, from: task.status, ...metadata },
+      ...ctx,
+    });
+    return tx.task.findUniqueOrThrow({ where: { id: task.id } });
+  });
+}
+
+/**
  * The service-level clock fields for a status change.
  *  - Entering a waiting status from active work: stop the clock (slaPausedAt).
  *  - Moving between waiting statuses: still stopped, nothing changes.
@@ -558,6 +629,37 @@ export function clockChange(
     data,
     meta: { resumed: true, waitedMinutes: waited, dueAtFrom: task.dueAt?.toISOString() ?? null, dueAtTo: dueAt?.toISOString() ?? null },
   };
+}
+
+/**
+ * Module 57: the agency's answer to an authorisation request, from those who
+ * may give it (its Owner / Admin users and the people it named). Authorising
+ * starts the work (or sends it back to the queue if nobody holds it);
+ * declining cancels the request. Body: { decision: 'AUTHORISE' | 'DECLINE', note? }.
+ * The note is shared on the request.
+ */
+export async function decideAuthorisation(db: Db, scope: DeskScope, taskId: string, body: Record<string, unknown>, ctx: Ctx = {}): Promise<Task> {
+  const task = await getTaskForScope(db, scope, taskId, ctx);
+  const settings = await loadOverageSettings(db, task.agencyId);
+  if (!mayAuthorise(scope, task.agencyId, settings)) {
+    await recordAudit(db, {
+      actor: actorOf(scope), action: 'access.denied', entityType: 'Task', entityId: task.id, agencyId: task.agencyId,
+      metadata: { op: 'authorise overage', scope: scope.kind }, ...ctx,
+    });
+    throw forbidden(scope.kind === 'AGENCY'
+      ? "Your agency hasn't named you to authorise overages. Ask its Owner / Admin."
+      : 'Only the agency authorises its overages.');
+  }
+  const decision = body?.decision;
+  if (decision !== 'AUTHORISE' && decision !== 'DECLINE') throw bad('Authorise or decline.');
+  const note = cleanText(body.note, 'Note', AUTH_NOTE_MAX, false);
+  if (task.overageAuth !== 'PENDING' || task.status !== 'WAITING_ON_AGENCY') throw conflict('This request is not waiting for an authorisation.');
+  if (decision === 'AUTHORISE') {
+    return changeTaskStatus(db, scope, task.id, task.assigneeId ? 'IN_PROGRESS' : 'NEW', { reason: note, authorisation: 'AUTHORISED' }, ctx);
+  }
+  return changeTaskStatus(db, scope, task.id, 'CANCELLED', {
+    reason: note ? `The overage was not authorised: ${note}` : 'The overage was not authorised.', authorisation: 'DECLINED',
+  }, ctx);
 }
 
 // ── Assignment ──
@@ -1014,7 +1116,8 @@ export async function addTaskNote(
   else if (input.visibility === 'AGENCY') visibility = 'AGENCY';
   else if (input.visibility != null && input.visibility !== 'INTERNAL') throw bad('Choose internal or shared with the agency.');
 
-  const resume = scope.kind === 'AGENCY' && task.status === 'WAITING_ON_AGENCY';
+  // Module 57: a reply isn't an answer to an authorisation request; the request keeps waiting for one.
+  const resume = scope.kind === 'AGENCY' && task.status === 'WAITING_ON_AGENCY' && task.overageAuth !== 'PENDING';
   // Back to work if someone has it; otherwise back to the queue.
   const resumeTo: TaskStatus = task.assigneeId ? 'IN_PROGRESS' : 'NEW';
   const now = new Date();
@@ -1080,5 +1183,9 @@ export function agencyTaskView(task: Task) {
     createdAt: task.createdAt,
     completedAt: task.completedAt,
     cancelledAt: task.cancelledAt,
+    /** Module 57: whether an overage waits for, or had, the agency's authorisation. Amounts only to those who may authorise (task-api). */
+    authorisation: task.overageAuth
+      ? { status: task.overageAuth, auto: !!task.overageAuthAuto, requestedAt: task.overageAuthRequestedAt, decidedAt: task.overageAuthDecidedAt }
+      : null,
   };
 }

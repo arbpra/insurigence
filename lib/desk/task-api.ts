@@ -17,7 +17,8 @@ import { can, DeskAccessError, getTaskForScope, insuredWhere, isObjectId, scopeI
 import { recordAudit } from './audit';
 import { literal } from './literal-match';
 import { TASK_TYPE_LABELS } from './service-levels';
-import { AGENCY_STATUS_LABELS, STATUS_LABELS, addTaskNote, agencyStatus, agencyTaskView, assignTask, changeTaskStatus, createSubtask, createTask, escalateTask, moveTaskToPod, restrictTask, restrictionCandidates, reviewTask, type AgencyStatus } from './tasks';
+import { AGENCY_STATUS_LABELS, STATUS_LABELS, addTaskNote, agencyStatus, agencyTaskView, assignTask, changeTaskStatus, createSubtask, createTask, decideAuthorisation, escalateTask, moveTaskToPod, restrictTask, restrictionCandidates, reviewTask, type AgencyStatus } from './tasks';
+import { loadOverageSettings, mayAuthorise } from './overage-authorisation';
 import { notForAgencies } from './task-queue';
 import { statusMoves } from './task-statuses';
 import { CLOSED_STATUSES, NOT_FOLLOW_UP, TOP_LEVEL, UNASSIGNED, UNROUTED } from './task-filters';
@@ -85,6 +86,12 @@ function viewFor(scope: DeskScope, task: TaskRow, now: Date) {
     completedAt: task.completedAt,
     cancelledAt: task.cancelledAt,
     lastActivityAt: task.lastActivityAt,
+    // Module 57: the agency's authorisation of an expected overage; the amount only with `billing.prices`.
+    authorisation: task.overageAuth ? {
+      status: task.overageAuth, auto: !!task.overageAuthAuto, requestedAt: task.overageAuthRequestedAt, decidedAt: task.overageAuthDecidedAt,
+      chasedAt: task.overageAuthChasedAt ?? null, pricing: task.overageEstimatePricing,
+      ...(can(scope, 'billing.prices') ? { cents: task.overageEstimateCents } : {}),
+    } : null,
   };
   // Each part only for a position that may act on it (Module 48).
   return {
@@ -371,6 +378,7 @@ export async function getTaskDetail(db: Db, scope: DeskScope, taskId: string, ct
   });
   return {
     ...viewFor(scope, task, new Date()),
+    ...(scope.kind === 'AGENCY' && task.overageAuth ? { authorisation: await agencyAuthorisation(db, scope, task) } : {}),
     ...(scope.kind === 'AGENCY' ? {} : { permissions: staffPermissions(scope, task, (family && 'openSubtasks' in family ? family.openSubtasks : 0) ?? 0) }),
     // Module 53: internal, so never for agency users.
     ...(scope.kind === 'AGENCY' ? {} : { classification: await taskClassification(db, scope, task) }),
@@ -380,6 +388,19 @@ export async function getTaskDetail(db: Db, scope: DeskScope, taskId: string, ct
     ...(isManager(scope) ? { pods: await db.pod.findMany({ where: { isActive: true }, select: { id: true, name: true }, orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }] }) } : {}),
     eventsTotal,
     events: events.map((e) => (scope.kind === 'AGENCY' ? agencyEventView(e, task.agencyId, actors) : staffEventView(scope, e, actors))),
+  };
+}
+
+/**
+ * Module 57, for the agency: whether this person may answer, and the expected
+ * charge only for them (financial details go to authorised agency users).
+ */
+async function agencyAuthorisation(db: Db, scope: DeskScope, task: TaskRow) {
+  const canDecide = mayAuthorise(scope, task.agencyId, await loadOverageSettings(db, task.agencyId));
+  return {
+    status: task.overageAuth, auto: !!task.overageAuthAuto, requestedAt: task.overageAuthRequestedAt, decidedAt: task.overageAuthDecidedAt,
+    canDecide: canDecide && task.overageAuth === 'PENDING' && task.status === 'WAITING_ON_AGENCY',
+    ...(canDecide ? { estimate: { pricing: task.overageEstimatePricing, cents: task.overageEstimateCents } } : {}),
   };
 }
 
@@ -430,7 +451,10 @@ function staffPermissions(scope: DeskScope, task: TaskRow, openSubtasks: number)
   const open = !isClosed(task.status);
   return {
     // Not completed while a subtask is open (the parent completion rule).
-    statusMoves: statusMoves(task.status, { manager, holdsIt, assigned: !!task.assigneeId }).filter((to) => to !== 'COMPLETED' || !openSubtasks),
+    statusMoves: statusMoves(task.status, { manager, holdsIt, assigned: !!task.assigneeId })
+      .filter((to) => to !== 'COMPLETED' || !openSubtasks)
+      // Module 57: waiting for the agency's authorisation, it can only be started again (checked again) or cancelled.
+      .filter((to) => task.overageAuth !== 'PENDING' || to === 'IN_PROGRESS' || to === 'CANCELLED'),
     pickUp: !manager && can(scope, 'requests.work') && open && !task.assigneeId,
     release: open && holdsIt,
     assign: manager && open,
@@ -477,6 +501,12 @@ export async function setTaskStatus(db: Db, scope: DeskScope, taskId: string, bo
   const task = await changeTaskStatus(db, scope, taskId, body.status as string, { reason: body.reason as string | null }, ctx);
   await notifyStatusChanged(db, task, scope.userId);
   return viewById(db, scope, task.id);
+}
+
+/** Module 57: the agency authorises or declines an expected overage. Answers with its own view. */
+export async function authoriseTask(db: Db, scope: DeskScope, taskId: string, body: Record<string, unknown>, ctx: GuardContext = {}) {
+  const task = await decideAuthorisation(db, scope, taskId, body, ctx);
+  return getTaskDetail(db, scope, task.id, ctx);
 }
 
 export async function setTaskAssignee(db: Db, scope: DeskScope, taskId: string, body: Record<string, unknown>, ctx: GuardContext = {}) {

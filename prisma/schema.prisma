@@ -210,6 +210,7 @@ model Agency {
   importColumnMemory   ImportColumnMemory?
   tasks                Task[]
   deskPlan             AgencyDeskPlan?
+  overageSettings      AgencyOverageSettings?
 }
 
 model User {
@@ -1298,6 +1299,21 @@ model Task {
   creditUnits      Int?
   creditsReserved  Int?
   creditsUsed      Int?
+  /// Module 57: the agency's authorisation of an expected overage, asked for
+  /// when work was about to begin. Null = never needed.
+  overageAuth      OverageAuthStatus?
+  /// Authorised automatically under the agency's settings.
+  overageAuthAuto  Boolean?
+  overageAuthRequestedAt DateTime?
+  overageAuthDecidedAt   DateTime?
+  overageAuthById  String?        @db.ObjectId
+  /// The month it counts toward the agency's monthly limit, "YYYY-MM".
+  overageAuthPeriod String?
+  /// The expected charge when it was asked for: pricing, and the amount if listed.
+  overageEstimatePricing ChargePricing?
+  overageEstimateCents   Int?
+  /// When the Account Manager was told the agency hadn't answered.
+  overageAuthChasedAt    DateTime?
 
   startedAt        DateTime?
   completedAt      DateTime?
@@ -1726,6 +1742,32 @@ model DeskCalendar {
 /// Module 56: remarketing credits given to an agency at once: a month's issue,
 /// or credits added by an adjustment. They expire 90 days after; the oldest
 /// are used first. issued = available + reserved + used + expired + removed.
+/// Module 57: whether the agency must authorise an overage before work begins.
+/// No row = the defaults: no approval needed, the work goes ahead.
+model AgencyOverageSettings {
+  id                   String   @id @default(auto()) @map("_id") @db.ObjectId
+  agencyId             String   @unique @db.ObjectId
+  requireApproval      Boolean  @default(false)
+  /// Standard (list-priced) overages within the limits are authorised without asking.
+  autoStandard         Boolean  @default(false)
+  /// Limits on automatic authorisation, in cents. Null = no limit.
+  perRequestLimitCents Int?
+  monthlyLimitCents    Int?
+  /// Agency users who may authorise, besides its Owner / Admin users.
+  authoriserIds        String[] @db.ObjectId
+  updatedById          String?  @db.ObjectId
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  agency               Agency   @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+}
+
+enum OverageAuthStatus {
+  PENDING
+  AUTHORISED
+  DECLINED
+}
+
 model DeskCreditLot {
   id        String        @id @default(auto()) @map("_id") @db.ObjectId
   /// monthly:<agency>:<YYYY-MM> (so a month is issued once) or adjust:<agency>:<time>.
@@ -1993,6 +2035,9 @@ enum DeskNotificationEvent {
   TASK_DUE_SOON
   TASK_OVERDUE
   TASK_ESCALATED
+  /// Module 57: an overage needs the agency's authorisation, and nobody answered.
+  OVERAGE_AUTH_REQUESTED
+  OVERAGE_AUTH_UNANSWERED
 }
 
 /// SKIPPED: email isn't configured, so nothing was sent.

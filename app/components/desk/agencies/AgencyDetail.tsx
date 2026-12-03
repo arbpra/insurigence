@@ -11,6 +11,7 @@ import {
   type AgencyWorkFilters, type AgencyWorkView,
 } from '@/lib/desk/agency-page-view';
 import { ApiError, api } from '@/components/desk/accounts/account-api';
+import { OverageSettingsPanel } from './OverageSettingsPanel';
 
 type Ref = { id: string; name: string };
 type Person = { id: string; name: string; isActive: boolean } | null;
@@ -303,6 +304,7 @@ export function AgencyDetail({ agencyId, initial }: { agencyId: string; initial:
         </div>
 
         <div className="grid gap-4 content-start min-w-0">
+          <OverageSettingsPanel agencyId={agencyId} audience="staff" />
           <section className={CARD} data-testid="desk-agency-about">
             <h2 className={`${H2} mb-3`}>About</h2>
             <dl className="grid gap-2 text-sm">

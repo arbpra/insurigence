@@ -77,6 +77,9 @@ async function wipe() {
   await prisma.deskAuditLog.deleteMany({ where: { OR: [{ agencyId }, { actorId: userId }, { entityId: { in: [...cleanup.agencyIds, ...plans] } }] } });
   await prisma.session.deleteMany({ where: { userId } });
   await prisma.user.deleteMany({ where: { OR: [{ id: userId }, { email: { startsWith: TAG } }] } });
+  // The live scheduled run may have issued credits while a plan existed: removed again now the plans are gone.
+  await prisma.deskCreditEntry.deleteMany({ where: { agencyId } });
+  await prisma.deskCreditLot.deleteMany({ where: { agencyId } });
   await prisma.agency.deleteMany({ where: { id: agencyId } });
 }
 

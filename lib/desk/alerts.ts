@@ -27,6 +27,7 @@ import { Prisma, type PrismaClient, type Task } from '@prisma/client';
 import { recordAudit } from './audit';
 import { addBusinessMinutes, businessMinutesBetween, loadBusinessCalendar, type BusinessCalendar } from './business-time';
 import { notificationsOff, sendAlert, type AlertRung } from './notifications';
+import { chaseUnansweredAuthorisations } from './overage-authorisation';
 import { closeEndedCovers } from './supervision';
 import { WAITING_STATUSES } from './task-statuses';
 
@@ -77,6 +78,8 @@ export interface AlertRunResult {
   failed: number;
   /** Covers for absent Account Managers that ended since the last check (Module 50); only when any did. */
   coversClosed?: number;
+  /** Module 57: authorisation requests passed to the Account Manager. */
+  authorisationsChased?: number;
 }
 
 /** Climbs one task to `rung`, if nothing changed it meanwhile. Returns false if it had changed. */
@@ -188,6 +191,16 @@ export async function runAlertCheck(
         firstError ??= err instanceof Error ? err.message : String(err);
         console.error(`[desk/alerts] task ${task.reference} failed`, err);
       }
+    }
+    // Module 57: authorisation requests the agency hasn't answered go to the Account Manager.
+    try {
+      const chase = await chaseUnansweredAuthorisations(db, { now, agencyIds: opts.agencyIds });
+      if (chase.chased) result.authorisationsChased = chase.chased;
+      result.emails += chase.emails;
+    } catch (err) {
+      result.failed += 1;
+      firstError ??= err instanceof Error ? err.message : String(err);
+      console.error('[desk/alerts] chasing authorisations failed', err);
     }
   } catch (err) {
     firstError ??= err instanceof Error ? err.message : String(err);

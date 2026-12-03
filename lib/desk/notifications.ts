@@ -188,8 +188,10 @@ export async function notifyTaskAssigned(db: Db, task: NotifiableTask, actorId: 
  * (waiting on the agency) and when it's completed. Only requests the agency
  * sees (not a task's subtasks).
  */
-export async function notifyStatusChanged(db: Db, task: NotifiableTask, actorId: string): Promise<void> {
+export async function notifyStatusChanged(db: Db, task: NotifiableTask & Partial<Pick<Task, 'overageAuth'>>, actorId: string): Promise<void> {
   if (task.parentTaskId) return;
+  // Module 57: waiting for an overage to be authorised goes to those who may authorise it.
+  if (task.status === 'WAITING_ON_AGENCY' && task.overageAuth === 'PENDING') return notifyAuthorisationRequested(db, task, actorId);
   const event: DeskNotificationEvent | null =
     task.status === 'WAITING_ON_AGENCY' ? 'NEEDS_ATTENTION' : task.status === 'COMPLETED' ? 'REQUEST_COMPLETED' : null;
   if (!event) return;
@@ -293,6 +295,50 @@ export async function notifyEscalated(db: Db, task: NotifiableTask & { escalated
       actionUrl: staffTaskUrl(task.id), actionLabel: 'Open the request',
     }));
   });
+}
+
+// ── Module 57: overage authorisation ──
+
+/** The agency's Owner / Admin users and the people it named to authorise overages. */
+async function authorisers(db: Db, task: NotifiableTask, actorId: string): Promise<Person[]> {
+  const [admins, settings] = await Promise.all([
+    db.user.findMany({ where: { agencyId: task.agencyId, role: 'ADMIN', isActive: true }, select: { id: true } }),
+    db.agencyOverageSettings.findUnique({ where: { agencyId: task.agencyId }, select: { authoriserIds: true } }),
+  ]);
+  const open = canOpen(db, task.id);
+  const asAgency = async (scope: DeskScope) => scope.kind === 'AGENCY' && scope.agencyId === task.agencyId && open(scope);
+  return eligible(db, [...admins.map((a) => a.id), ...(settings?.authoriserIds ?? [])], actorId, asAgency);
+}
+
+/** Work is about to begin on an expected overage: ask those who may authorise it. No amounts in the email. */
+export async function notifyAuthorisationRequested(db: Db, task: NotifiableTask, actorId: string): Promise<void> {
+  await safely('authorisation request', async () => {
+    const people = await authorisers(db, task, actorId);
+    if (!people.length) return;
+    await deliver(db, { event: 'OVERAGE_AUTH_REQUESTED', agencyId: task.agencyId, taskId: task.id }, people, () => ({
+      headline: `Request #${task.reference} needs your authorisation`,
+      detail: `Your request (${TASK_TYPE_LABELS[task.type]}) is beyond what your plan includes this month, so it would be charged as an overage. Your Desk team will start once it is authorised.`,
+      actionUrl: agencyRequestUrl(task.id), actionLabel: 'Review and authorise',
+    }));
+  });
+}
+
+/** Nobody at the agency answered an authorisation request: tell the Account Manager. Returns how many were told. */
+export async function notifyAuthorisationUnanswered(db: Db, task: NotifiableTask, days: number): Promise<number> {
+  if (notificationsOff()) return 0;
+  let sent = 0;
+  await safely('unanswered authorisation', async () => {
+    const people = await accountManagers(db, task, canOpen(db, task.id));
+    if (!people.length) return;
+    const agency = await agencyName(db, task.agencyId);
+    await deliver(db, { event: 'OVERAGE_AUTH_UNANSWERED', agencyId: task.agencyId, taskId: task.id }, people, () => ({
+      headline: `Request #${task.reference} is still waiting for authorisation`,
+      detail: `${agency} hasn't authorised the overage on a request (${TASK_TYPE_LABELS[task.type]}) after ${days} business days. Follow it up with them, or cancel the request.`,
+      actionUrl: staffTaskUrl(task.id), actionLabel: 'Open the request',
+    }));
+    sent = people.length;
+  });
+  return sent;
 }
 
 export type AlertRung = 1 | 2 | 3;

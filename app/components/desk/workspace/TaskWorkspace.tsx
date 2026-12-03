@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import type { ChargePricing, DocumentSensitivity, TaskComplexity, TaskPriority, TaskStatus } from '@prisma/client';
+import type { ChargePricing, DocumentSensitivity, OverageAuthStatus, TaskComplexity, TaskPriority, TaskStatus } from '@prisma/client';
+import { AUTH_STATUS_LABELS, estimateLabel } from '@/lib/desk/overage-view';
 import { COMPLEXITY_LABELS, PRIORITY_LABELS, TASK_TYPE_LABELS } from '@/lib/desk/service-levels';
 import { SERVICE_CATEGORY_LABELS } from '@/lib/desk/billing';
 import { dollars } from '@/lib/desk/plan-view';
@@ -29,6 +30,11 @@ interface Detail {
   dueAt: string | null; waitingSince: string | null; escalated: boolean; escalationReason?: string | null;
   createdAt: string; startedAt: string | null; completedAt: string | null;
   restrictedToUserIds?: string[]; restrictionReason?: string | null;
+  /** Module 57: the agency's authorisation of an expected overage; the amount only with prices. */
+  authorisation: {
+    status: OverageAuthStatus; auto: boolean; requestedAt: string | null; decidedAt: string | null; chasedAt: string | null;
+    pricing: ChargePricing | null; cents?: number | null;
+  } | null;
   billing?: {
     serviceCategory: keyof typeof SERVICE_CATEGORY_LABELS | null; units: number; nonBillable: boolean; class: string | null; status: string | null; period: string | null;
     rush: boolean; charge: { pricing: ChargePricing; unitCents?: number | null; cents?: number | null } | null;
@@ -106,7 +112,7 @@ export function TaskWorkspace({ taskId, userId }: { taskId: string; userId: stri
    * Runs one change, reloads so the page shows what the server holds, then says
    * what happened, so the confirmation never appears beside a stale history.
    */
-  async function act(run: () => Promise<unknown>, done: string) {
+  async function act(run: () => Promise<unknown>, done: string | (() => string)) {
     setBusy(true);
     setProblem('');
     setNotice('');
@@ -126,7 +132,7 @@ export function TaskWorkspace({ taskId, userId }: { taskId: string; userId: stri
       setEscalation(null);
       setPodPicker(false);
       setRestriction(null);
-      setNotice(done);
+      setNotice(typeof done === 'function' ? done() : done);
     } else {
       setProblem(failure);
     }
@@ -140,7 +146,10 @@ export function TaskWorkspace({ taskId, userId }: { taskId: string; userId: stri
     if (!task) return;
     if (needsReason(task.status, to)) return setMove({ to, reason: '' });
     if (to === 'COMPLETED' && !window.confirm(`Mark #${task.reference} as completed? It will count toward the agency's usage for the month.`)) return;
-    void act(() => post('status', { status: to }), `#${task.reference} is now ${STATUS_LABELS[to].toLowerCase()}.`);
+    // Module 57: starting may instead send it to the agency for authorisation.
+    let landed: TaskStatus = to;
+    void act(async () => { landed = ((await post('status', { status: to })) as { status: TaskStatus }).status; },
+      () => (landed === to ? `#${task.reference} is now ${STATUS_LABELS[to].toLowerCase()}.` : `#${task.reference} is beyond the agency's plan this month: it is waiting for the agency to authorise the overage, and they have been asked.`));
   }
 
   async function openPicker() {
@@ -248,6 +257,15 @@ export function TaskWorkspace({ taskId, userId }: { taskId: string; userId: stri
           {due.tone !== 'closed' && <span className={due.tone === 'overdue' ? 'text-red-700 font-medium' : due.tone === 'soon' ? 'text-amber-700 font-medium' : 'text-slate-600'} data-testid="desk-task-due">{due.text}</span>}
           {task.escalated && <span className="px-2 py-0.5 rounded-full bg-red-100 text-red-800 font-medium" data-testid="desk-task-escalated">Escalated</span>}
         </div>
+        {task.authorisation && (
+          <p className={`text-sm mt-2 ${task.authorisation.status === 'PENDING' ? 'text-amber-800' : 'text-slate-600'}`} data-testid="desk-task-authorisation">
+            {AUTH_STATUS_LABELS[task.authorisation.status]}{task.authorisation.auto ? ' automatically, under its settings' : ''}
+            {task.authorisation.status === 'PENDING' && task.authorisation.requestedAt ? `, asked ${new Date(task.authorisation.requestedAt).toLocaleDateString(undefined, { dateStyle: 'medium' })}` : ''}
+            {task.authorisation.chasedAt ? ' · no answer yet, Account Manager told' : ''}
+            {task.authorisation.cents !== undefined ? ` · expected: ${estimateLabel(task.authorisation.pricing, task.authorisation.cents)}` : ''}
+            {task.authorisation.status === 'PENDING' ? '. Work starts when they authorise it. Starting it now checks again (say, if approval was switched off); or cancel it.' : ''}
+          </p>
+        )}
         {task.escalated && task.escalationReason && <p className="text-sm text-red-800 mt-2" data-testid="desk-task-escalation-reason">Escalated: {task.escalationReason}</p>}
         {task.parentRequest && (
           <p className="text-sm text-slate-600 mt-2" data-testid="desk-task-parent">

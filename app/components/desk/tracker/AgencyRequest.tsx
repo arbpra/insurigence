@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import type { DocumentSensitivity, TaskComplexity, TaskPriority } from '@prisma/client';
+import type { ChargePricing, DocumentSensitivity, OverageAuthStatus, TaskComplexity, TaskPriority } from '@prisma/client';
+import { estimateLabel, OVERAGE_NOTE_MAX } from '@/lib/desk/overage-view';
 import { COMPLEXITY_LABELS, PRIORITY_LABELS } from '@/lib/desk/service-levels';
 import { SENSITIVITY_LABELS } from '@/lib/desk/need-to-know';
 import { CATEGORY_HINTS, DOCUMENT_ACCEPT, DOCUMENT_KINDS_TEXT, formatBytes, precheckDocument } from '@/lib/desk/document-files';
@@ -20,6 +21,11 @@ interface Detail {
   documents: Doc[];
   events: AgencyEvent[];
   eventsTotal: number;
+  /** Module 57: the amount comes only to those who may authorise. */
+  authorisation: {
+    status: OverageAuthStatus; auto: boolean; requestedAt: string | null; decidedAt: string | null;
+    canDecide?: boolean; estimate?: { pricing: ChargePricing | null; cents: number | null };
+  } | null;
 }
 
 const ACCENT = 'var(--brand-primary, #05314c)';
@@ -48,6 +54,7 @@ export function AgencyRequest({ taskId }: { taskId: string }) {
   const [attempt, setAttempt] = useState(0);
   const [note, setNote] = useState('');
   const [cancelling, setCancelling] = useState<string | null>(null);
+  const [authNote, setAuthNote] = useState('');
   const [upload, setUpload] = useState<{ file: File | null; sensitivity: DocumentSensitivity | '' }>({ file: null, sensitivity: '' });
   const fileInput = useRef<HTMLInputElement>(null);
 
@@ -98,6 +105,15 @@ export function AgencyRequest({ taskId }: { taskId: string }) {
     if (ok) setCancelling(null);
   }
 
+  async function decide(decision: 'AUTHORISE' | 'DECLINE') {
+    if (decision === 'DECLINE' && !window.confirm('Decline the overage? The request will be cancelled.')) return;
+    const ok = await act(async () => {
+      await api(`/api/desk/tasks/${taskId}/authorisation`, { method: 'POST', body: JSON.stringify({ decision, note: authNote }) });
+      return decision === 'AUTHORISE' ? 'Authorised. Your Desk team can start the work.' : 'Declined. The request was cancelled.';
+    });
+    if (ok) setAuthNote('');
+  }
+
   const uploadProblem = useMemo(() => (upload.file ? precheckDocument(upload.file.name, upload.file.size) : null), [upload.file]);
 
   async function sendFile() {
@@ -140,7 +156,9 @@ export function AgencyRequest({ taskId }: { taskId: string }) {
   if (!task) return <p className="text-sm text-slate-500">Loading…</p>;
 
   const closed = task.status === 'COMPLETED' || task.status === 'CANCELLED';
-  const attention = task.status === 'NEEDS_ATTENTION';
+  const auth = task.authorisation;
+  const awaitingAuth = auth?.status === 'PENDING' && task.status === 'NEEDS_ATTENTION';
+  const attention = task.status === 'NEEDS_ATTENTION' && !awaitingAuth;
   // What was asked: the latest "needs your attention" entry.
   const ask = attention ? [...task.events].reverse().find((e) => e.kind === 'STATUS_CHANGED' && e.status === 'NEEDS_ATTENTION') : undefined;
   const events = [...task.events].reverse();
@@ -173,11 +191,43 @@ export function AgencyRequest({ taskId }: { taskId: string }) {
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-2 text-sm">
           <span className={`px-2 py-0.5 rounded-full font-medium ${AGENCY_STATUS_BADGE[task.status]}`} data-testid="desk-request-status">{task.statusLabel}</span>
           <span className="text-slate-600">{task.typeLabel}</span>
+          {auth && auth.status !== 'PENDING' && (
+            <span className="text-slate-600" data-testid="desk-request-authorisation-status">
+              {auth.status === 'AUTHORISED' ? `Overage authorised${auth.auto ? ' automatically' : ''}` : 'Overage not authorised'}{auth.decidedAt ? `, ${day(auth.decidedAt)}` : ''}
+            </span>
+          )}
         </div>
       </div>
 
       {notice && <p className="text-sm text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2 mb-4" role="status" data-testid="desk-request-notice">{notice}</p>}
       {problem && <p className="text-sm text-red-600 mb-4" role="alert" data-testid="desk-request-problem">{problem}</p>}
+
+      {awaitingAuth && (
+        <section className="border border-amber-300 bg-amber-50 rounded-xl p-4 sm:p-5 mb-4 min-w-0" data-testid="desk-request-authorisation">
+          <h2 className="text-base font-semibold text-amber-900 mb-1">This request needs your agency's authorisation</h2>
+          <p className="text-sm text-slate-900 mb-2">
+            It is beyond what your plan includes this month, so it would be charged as an overage. Your Desk team will start once it is authorised. Declining cancels the request.
+          </p>
+          {auth?.estimate && (
+            <p className="text-sm text-slate-900 mb-2" data-testid="desk-request-authorisation-estimate">Expected charge: <span className="font-medium">{estimateLabel(auth.estimate.pricing, auth.estimate.cents)}</span></p>
+          )}
+          {auth?.requestedAt && <p className="text-xs text-amber-900 mb-3">Asked {when(auth.requestedAt)}.</p>}
+          {auth?.canDecide ? (
+            <div className="grid gap-2">
+              <textarea
+                aria-label="Note (optional)" rows={2} maxLength={OVERAGE_NOTE_MAX} className={`${INPUT} w-full`} value={authNote}
+                onChange={(e) => setAuthNote(e.target.value)} placeholder="A note for your Desk team (optional)" data-testid="desk-request-authorisation-note"
+              />
+              <div className="flex flex-wrap gap-2">
+                <button type="button" className={PRIMARY} style={{ backgroundColor: ACCENT }} disabled={busy} onClick={() => void decide('AUTHORISE')} data-testid="desk-request-authorise">Authorise</button>
+                <button type="button" className={`${BUTTON} text-white bg-red-700`} disabled={busy} onClick={() => void decide('DECLINE')} data-testid="desk-request-decline">Decline and cancel</button>
+              </div>
+            </div>
+          ) : (
+            <p className="text-sm text-slate-700" data-testid="desk-request-authorisation-who">Your agency's Owner / Admin, or someone it named, can authorise it.</p>
+          )}
+        </section>
+      )}
 
       {attention && (
         <section className="border border-amber-300 bg-amber-50 rounded-xl p-4 sm:p-5 mb-4 min-w-0" data-testid="desk-request-attention">

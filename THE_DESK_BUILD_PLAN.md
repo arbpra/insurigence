@@ -2870,6 +2870,47 @@ Module 1–44 suites re-run: all 43 earlier Desk suites passed (3,688 checks; 3,
 - **An interrupted run** (the session ended during the affected suites) left two agencies and five users from the task-service suite's setup. They were backed up and deleted.
 - Full regression: **56 suites, 4,612 checks, all passed**, `tsc` clean, and nothing left behind. An earlier full run was cut off when the session ended, leaving one permissions-suite run's agencies, users and requests; they were backed up and deleted by their tag, and the run was resumed from that suite.
 
+**Module 57 — Agency overage authorisation (✅ complete, 2 Dec 2026)**
+
+**Built:**
+
+- **The agency's settings** (client: "authorise standard overages automatically, require approval before billable work begins, monthly and per-request spending limits, which agency users may authorise"): require approval or not; if so, whether standard overages are authorised automatically, up to a limit per request and a limit per month; and which of its users may authorise, besides its Owner / Admin users, who always can. On the agency's **Team** page for its Owner / Admin, and on the agency's Desk page for staff.
+- **Who changes them:** the agency's Owner / Admin and Desk staff with **Agency Desk setup** (the Director of Agency Operations and the COO). Its Account Managers, and staff who see usage, see them read-only; the amounts authorised this month only with **Prices and contract amounts**. VAs and other agency users don't see them. Every field is checked, a change made meanwhile is refused rather than overwritten, and changes and refusals are logged.
+- **When work is about to begin** (the first move to In Progress) on a request that would be an overage, and the agency requires approval:
+  - **Would it be an overage?** Beyond the month's allowance, counting the work already under way in the same category (usage counts at completion); for remarketing, not enough credits; Complex / Custom is always priced individually. Never for non-billable work, subtasks, unlimited services or an agency without a plan or allowance.
+  - **A standard overage** (a listed price) within the agency's limits is **authorised automatically**, if the agency chose that, and work begins.
+  - **Otherwise the request waits on the agency:** its clock stops, as for any wait on the agency; the agency is told why on the request, without the amount; and those who may authorise are emailed. A "from" price, Complex / Custom work, a missing price, a rush surcharge taking it over the limit, or the month's limit reached are always asked.
+  - **No classification, when the price depends on it:** starting is refused until the request or its account is classified, so an agency is never asked to authorise an unknown amount.
+- **The answer:** on the request page, those who may authorise see the expected charge and authorise or decline, with an optional note shared on the request. **Authorising starts the work** (or sends it back to the queue if nobody holds it); **declining cancels the request.** Other agency users see that it is waiting, not the amount. An agency reply on the request isn't an answer: it keeps waiting.
+- **While it waits,** staff can only cancel it, or start it again, which checks again: if approval was switched off, a limit raised or a new month's allowance began, it goes ahead.
+- **Unanswered:** after **2 business days** the scheduled check tells the Account Manager, once, with a note on the internal history. It is never authorised by silence.
+- **Where it shows:** the staff request page says whether it waits, was authorised (automatically or by whom) or declined, and the expected amount to those who see prices; the agency's request page shows the authorisation box; the settings show how many requests are waiting.
+
+**Design decisions and their consequences:**
+
+- **Owner / Admin users always authorise; the agency may name others** (decided 2 December, the client's open question).
+- **Unanswered requests wait, and the Account Manager is told after 2 business days** (decided 2 December, the client's open question).
+- **No approval needed until an agency turns it on** (decided 2 December): nothing changes for existing agencies on deploy.
+- **The agency's Owner / Admin and Desk agency setup change the settings** (decided 2 December).
+- **The limits apply to automatic authorisation:** an authoriser may authorise beyond them. What is authorised counts toward the month either way; a cancelled or declined request doesn't.
+- **The expected charge is the price list's when it was asked;** the charge itself is recorded at completion (Module 55) and approved in Module 58.
+- **Declining cancels the request;** the agency can send it again next month, when the allowance starts again.
+
+**Not done or limited:**
+
+- **In-app notifications** (Module 61): authorisers are emailed, and the request shows under "Needs your attention".
+- **Two requests started at the same moment** could both be authorised automatically within a monthly limit that only one fits: the limit is checked when each begins, not locked.
+- As in earlier Phase 7 modules, the screens were not seen in a browser.
+
+**Verified:**
+
+- `tsc --noEmit` exit 0. **Database change:** one new collection (each agency's settings) and nine fields on requests. `db:push` adds them; requests from before read as needing no authorisation. No seed step.
+- **85 tests passed** (`script/verify-desk-overage-auth.ts`): the form and its labels; the default; who sees and who changes the settings, every field, a stale change refused, logged; an overage judged with work under way counted, and never for no plan, unlimited, non-billable work or subtasks; held with the clock stopped, the agency told without the amount, logged; only cancelling or starting again while waiting, an agency reply not an answer; who may answer, authorising (back to the queue if nobody holds it), declining with the note, answered once; "from", Complex / Custom and no classification; automatic within the limits, over the per-request and monthly limits, the limit raised and approval switched off; remarketing by credits; chased once after 2 business days; who is emailed, without amounts; the screens and routes; and nothing left behind.
+- Earlier suites updated: the permission suite now finds 75 Desk routes.
+- **Fault check: 67 of 71 deliberate faults caught.** The first pass missed nine; checks were added for five (staff without setup, billing review or usage, and VAs, never see the settings; another agency's admin never authorises; a subtask marked billable is never asked; a cancelled authorisation no longer counts toward the month; the status-change email goes to those who may authorise), and all five were caught. The four left can't be seen by a test: a second answer and a second chase are also refused by the status change and by the one-time claim; an unlimited allowance never runs out; and a VA would need a billing permission and the agency's work to reach the settings.
+- **Found while checking:** the live scheduled run (every 15 minutes) issued credits to two temporary test agencies while they had a plan, after the suite had removed their credits. They were backed up and deleted by id; the credit and authorisation suites now remove credits again once the plan is gone.
+- Full regression: **57 suites, 4,718 checks, all passed**, `tsc` clean, and nothing left behind. (The Module 56 count of 4,612 left out the roles suite's 21 checks, whose result line has no failure count: it was 4,633.) A run was cut off when the session ended, leaving one accounts-suite run's agencies, users, pod and accounts; they were backed up and deleted by their tag, and the run was resumed from that suite.
+
 ### Phase 3 — Task System Core (17 h)
 
 | # | Module | Hours | Change | Status |
@@ -2925,7 +2966,7 @@ From the client's feedback and answers of 24 November 2026 (Section 11). One par
 | 54 | Plan admin screen: plans, monthly prices, allowances, monthly credits and maximum balance, custom agency plans, the one-time implementation fee; the client's figures entered. Contract fields editable only by CEO / authorised administrators | 4.0 | 🆕 D1 | ✅ Done |
 | 55 | Overage price list: by service, standard / complex, classification, rush +50 %, Complete discounts, custom pricing for Complex / Custom; internal subtasks, routine QA and corrections of our own work never charged | 4.5 | 🆕 D1 | ✅ Done |
 | 56 | Remarketing credit ledger: monthly issue, 90-day expiry, oldest first, maximum balance per plan with agency overrides; reserved when work begins, used on completion, released on cancellation; issued / available / reserved / used / expired / adjusted | 6.0 | 🆕 D1 | ✅ Done |
-| 57 | Agency overage authorisation: agency settings (authorise standard overages automatically, require approval before billable work begins, monthly and per-request limits, which agency users may authorise); the request waits for authorisation when required | 6.0 | 🆕 D1 | ⬜ To do |
+| 57 | Agency overage authorisation: agency settings (authorise standard overages automatically, require approval before billable work begins, monthly and per-request limits, which agency users may authorise); the request waits for authorisation when required | 6.0 | 🆕 D1 | ✅ Done |
 | 58 | Internal charge approval: usage counts on completion, the charge stays pending; VA flags, Pod Leader verifies, AM reviews, Senior AM / Director / COO approve, adjust or waive within configurable limits per agency per month; approved charges become eligible for invoicing (invoicing itself stays out of scope, Q6); audited | 6.0 | 🆕 D1 | ⬜ To do |
 | 59 | Document categories separate from sensitivity: 11 configurable categories; sensitivity stays the access control; existing documents migrated | 4.0 | ✏️ D3 | ⬜ To do |
 | 60 | Configurable escalation ladder by position (VA → Pod Leader → AM → Director of Virtual Operations → COO), separate rules for urgent requests and approaching expirations | 5.0 | ✏️ Alerts | ⬜ To do |
@@ -3186,4 +3227,4 @@ DeskAuditLog       actorId, action, entity, entityId, agencyId, ip, userAgent, a
 - **Director of Virtual Operations:** operational access: all pods and Pod Leaders, VA profiles and assignments, queues and workload, productivity, SLA, turnaround, QA and capacity reporting, operational escalations, authorised agency operating instructions, agency allowances and utilization read-only. Creates and manages pods, manages Pod Leaders, assigns VAs within authorised agencies, distributes work. No default access to pricing, invoices, payment or company financial information, billing adjustments, subscription or contract changes, or sensitive-document permission administration. Department dashboards for both Directors; a consolidated dashboard for the COO.
 - Marketing, accounting, finance, sales and engineering are separate departments, outside this hierarchy.
 
-**Still open (asked 24 November 2026):** the Senior AM's sign-off on completed work, the COO's default limit, AM coverage dates, the agency's default authoriser and unanswered authorisation requests, workload and capacity alert thresholds, and how the $100 / $500 limits are counted.
+**Still open (asked 24 November 2026):** the Senior AM's sign-off on completed work, the COO's default limit, AM coverage dates, workload and capacity alert thresholds, and how the $100 / $500 limits are counted.
