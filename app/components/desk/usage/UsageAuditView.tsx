@@ -29,11 +29,11 @@ interface AgencyTasks {
   agency: { id: string; name: string }; period: string; truncated: boolean;
   tasks: {
     id: string; reference: number; title: string | null; typeLabel: string; completedAt: string | null; category: string; units: number; billing: string; billingLabel: string; invoice: string | null;
-    rush: boolean; charge: { pricing: ChargePricing | null; cents: number | null } | null; credits: number | null;
+    rush: boolean; charge: { pricing: ChargePricing | null; cents: number | null; approval: 'PENDING' | 'APPROVED' | 'WAIVED' | null; finalCents: number | null } | null; credits: number | null;
   }[];
   credits: AgencyCredits;
   showsPrices: boolean;
-  charges: { cents: number | null; toPrice: number };
+  charges: { cents: number | null; toPrice: number; pending: number; approved: number; waived: number; approvedCents: number | null };
 }
 interface AuditRow {
   id: string; at: string; action: string;
@@ -197,7 +197,9 @@ function AgencyLine({ a, showsPrices, open, onToggle, detail, detailError, cols 
                 {(detail.charges.cents || detail.charges.toPrice > 0) && (
                   <p className="text-sm text-slate-600" data-testid="desk-usage-charges">
                     Overage charges recorded{detail.charges.cents !== null ? `: ${dollars(detail.charges.cents)}` : ''}
-                    {detail.charges.toPrice > 0 ? ` · ${detail.charges.toPrice} still to be priced (custom, or no price applies)` : ''}. Pending approval; nothing is invoiced from here.
+                    {detail.charges.toPrice > 0 ? ` · ${detail.charges.toPrice} still to be priced (custom, or no price applies)` : ''}.
+                    {' '}{detail.charges.pending} to approve, {detail.charges.approved} approved{detail.charges.approvedCents !== null ? ` (${dollars(detail.charges.approvedCents)}, eligible for invoicing)` : ''}, {detail.charges.waived} waived
+                    {' '}(<Link className="underline" href="/desk-ops/charges">Charges</Link>). Nothing is invoiced from here.
                   </p>
                 )}
                 {detail.tasks.length > 0 && (
@@ -210,10 +212,11 @@ function AgencyLine({ a, showsPrices, open, onToggle, detail, detailError, cols 
                           <td>{t.typeLabel}</td><td>{t.category}</td><td>{t.completedAt ? when(t.completedAt) : '–'}</td>
                           <td className="text-right tabular-nums">{t.units}</td>
                           <td className={t.billing === 'OVERAGE' ? 'text-red-700' : t.billing === 'PENDING' ? 'text-amber-700' : ''}>
-                            {t.billingLabel}{t.invoice && t.invoice !== 'UNBILLED' ? ` (${t.invoice.toLowerCase()})` : ''}
+                            {t.billingLabel}{t.charge?.approval ? ` (${t.charge.approval === 'PENDING' ? 'to approve' : t.charge.approval.toLowerCase()})` : t.invoice && t.invoice !== 'UNBILLED' ? ` (${t.invoice.toLowerCase()})` : ''}
                             {t.rush && ' · rush'}
                             {t.credits ? ` · ${t.credits} credit${t.credits === 1 ? '' : 's'}` : ''}
                             {t.charge && (t.charge.cents !== null ? ` · ${dollars(t.charge.cents)}${t.charge.pricing === 'MINIMUM' ? ' minimum' : ''}` : t.charge.pricing === 'CUSTOM' ? ' · custom price' : t.charge.pricing === 'UNPRICED' ? ' · no price' : '')}
+                            {t.charge?.approval === 'APPROVED' && t.charge.finalCents !== null && t.charge.finalCents !== t.charge.cents ? ` → ${dollars(t.charge.finalCents)} approved` : ''}
                           </td>
                         </tr>
                       ))}

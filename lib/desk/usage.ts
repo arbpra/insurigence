@@ -17,6 +17,7 @@ import { loadBusinessCalendar } from './business-time';
 import { agencyCredits } from './credit-admin';
 import { TASK_TYPE_LABELS } from './service-levels';
 import { BILLING_UNCLASSIFIED } from './task-filters';
+import { approvalOf } from './charge-approval';
 
 type Db = PrismaClient;
 
@@ -203,7 +204,7 @@ export async function getAgencyUsage(db: Db, scope: DeskScope, agencyId: string,
     where: { agencyId, status: 'COMPLETED', billingPeriod: period },
     select: {
       id: true, reference: true, type: true, title: true, completedAt: true, serviceCategory: true, billableUnits: true, billingClass: true, billingStatus: true, nonBillable: true,
-      rush: true, chargePricing: true, chargeCents: true, creditsUsed: true,
+      rush: true, chargePricing: true, chargeCents: true, creditsUsed: true, chargeApproval: true, chargeFinalCents: true,
     },
     orderBy: { completedAt: 'asc' },
     take: USAGE_TASKS_MAX + 1,
@@ -226,6 +227,11 @@ export async function getAgencyUsage(db: Db, scope: DeskScope, agencyId: string,
     charges: {
       cents: prices ? overages.reduce((sum, t) => sum + (t.chargeCents ?? 0), 0) : null,
       toPrice: overages.filter((t) => t.chargeCents === null).length,
+      // Module 58: where their approval stands; the approved total only with prices.
+      pending: overages.filter((t) => approvalOf(t) === 'PENDING').length,
+      approved: overages.filter((t) => approvalOf(t) === 'APPROVED').length,
+      waived: overages.filter((t) => approvalOf(t) === 'WAIVED').length,
+      approvedCents: prices ? overages.filter((t) => approvalOf(t) === 'APPROVED').reduce((sum, t) => sum + (t.chargeFinalCents ?? 0), 0) : null,
     },
     tasks: tasks.map((t) => {
       const cls: BillingClass | 'PENDING' = t.billingClass ?? (t.nonBillable ? 'NON_BILLABLE' : 'PENDING');
@@ -237,7 +243,7 @@ export async function getAgencyUsage(db: Db, scope: DeskScope, agencyId: string,
         invoice: t.billingClass === 'OVERAGE' ? t.billingStatus : null,
         rush: t.rush,
         credits: t.creditsUsed ?? null,
-        charge: t.billingClass === 'OVERAGE' ? { pricing: t.chargePricing, cents: prices ? t.chargeCents : null } : null,
+        charge: t.billingClass === 'OVERAGE' ? { pricing: t.chargePricing, cents: prices ? t.chargeCents : null, approval: approvalOf(t), finalCents: prices ? t.chargeFinalCents : null } : null,
       };
     }),
   };

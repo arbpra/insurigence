@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { DeskAgencyReach, DeskDepartment } from '@prisma/client';
 import { DEPARTMENT_LABELS, PERMISSIONS, PERMISSION_GROUPS, REACH_LABELS, REACH_ORDER } from '@/lib/desk/permission-catalogue';
 import type { listPositions } from '@/lib/desk/positions';
+import { dollars, toCents } from '@/lib/desk/plan-view';
 
 type View = Awaited<ReturnType<typeof listPositions>>;
 type Position = View['positions'][number];
@@ -14,6 +15,8 @@ interface Draft {
   reach: DeskAgencyReach;
   reportsToId: string;
   permissions: string[];
+  /** Module 58: the adjust / waive limit, in dollars; empty = none. */
+  chargeLimit: string;
 }
 
 const INPUT = 'w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white';
@@ -38,7 +41,15 @@ async function api<T>(url: string, init?: RequestInit): Promise<T> {
 const toDraft = (p?: Position): Draft => ({
   name: p?.name ?? '', description: p?.description ?? '', department: p?.department ?? 'VIRTUAL_OPERATIONS',
   reach: p?.reach ?? 'POD', reportsToId: p?.reportsToId ?? '', permissions: p?.permissions ?? [],
+  chargeLimit: p?.chargeLimitCents != null ? String(p.chargeLimitCents / 100) : '',
 });
+
+/** The limit's dollars as cents for the API; throws on anything else. */
+function limitCents(text: string): number | null {
+  const cents = toCents(text);
+  if (cents !== null && (Number.isNaN(cents) || cents > 100_000_000)) throw new Error('The adjust and waive limit must be an amount in dollars up to $1,000,000, or empty for none.');
+  return cents;
+}
 
 /** Positions, their permissions and agency reach, and who holds them (Module 47). Super Admin only. */
 export function PositionManager() {
@@ -67,7 +78,8 @@ export function PositionManager() {
   };
 
   const save = (position: Position | null, draft: Draft) => run(async () => {
-    const body = { ...draft, reportsToId: draft.reportsToId || null };
+    const { chargeLimit, ...rest } = draft;
+    const body = { ...rest, reportsToId: draft.reportsToId || null, chargeLimitCents: limitCents(chargeLimit) };
     let returnedWork = '';
     if (position) returnedWork = returned(await api<Released>(`/api/desk/admin/positions/${position.id}`, { method: 'PATCH', body: JSON.stringify(body) }));
     else await api('/api/desk/admin/positions', { method: 'POST', body: JSON.stringify(body) });
@@ -112,6 +124,7 @@ export function PositionManager() {
                       <h3 className="font-semibold text-slate-900">{p.name}{!p.isActive && <span className="ml-2 text-xs font-medium text-slate-500">switched off</span>}</h3>
                       <p className="text-xs text-slate-500 mt-0.5">
                         {REACH_LABELS[p.reach].label}{p.reportsToName ? ` · reports to ${p.reportsToName}` : ''} · {p.permissions.length} permission{p.permissions.length === 1 ? '' : 's'}
+                        {p.chargeLimitCents ? ` · adjusts or waives up to ${dollars(p.chargeLimitCents)} per agency a month` : ''}
                       </p>
                       {p.description && <p className="text-sm text-slate-600 mt-1">{p.description}</p>}
                     </div>
@@ -221,6 +234,14 @@ function PositionForm({ position, positions, onSave, onCancel, busy }: {
       <label className="block mt-4">
         <span className={LABEL}>Description</span>
         <textarea className={INPUT} rows={2} maxLength={300} value={draft.description} onChange={(e) => setDraft({ ...draft, description: e.target.value })} data-testid="desk-position-description" />
+      </label>
+
+      <label className="block mt-4">
+        <span className={LABEL}>Adjust and waive limit (dollars per agency per month)</span>
+        <input className={INPUT} inputMode="decimal" value={draft.chargeLimit} onChange={(e) => setDraft({ ...draft, chargeLimit: e.target.value })} data-testid="desk-position-charge-limit" placeholder="None" />
+        <span className="block text-xs text-slate-500 mt-1">
+          With Approve charges: how much may be taken off one agency&apos;s overage charges in a month, adjusted down or waived, counting everyone&apos;s. Empty: none. A person gets the highest of their positions&apos;; the Super Admin has no limit.
+        </span>
       </label>
 
       <fieldset className="mt-4">

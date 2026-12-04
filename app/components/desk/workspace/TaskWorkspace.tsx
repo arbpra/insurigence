@@ -15,6 +15,7 @@ import { MAX_CREDITS, MAX_UNITS, NOTE_MAX, REVIEW_REASON_MAX, SUBTASK_TITLE_MAX,
 import { PRIORITY_BADGE, dueLabel } from '@/lib/desk/queue-view';
 import { ApiError, api } from '@/components/desk/accounts/account-api';
 import { TaskClassificationCard, type TaskClassificationView } from './TaskClassificationCard';
+import { ChargePanel } from '@/components/desk/charges/ChargePanel';
 
 type Person = { id: string; name: string } | null;
 interface Doc {
@@ -539,6 +540,9 @@ export function TaskWorkspace({ taskId, userId }: { taskId: string; userId: stri
 
           {task.classification && <TaskClassificationCard taskId={taskId} value={task.classification} busy={busy} act={act} />}
 
+          {/* Module 58: the charge's approval and review, for completed work. */}
+          {task.status === 'COMPLETED' && !task.parentRequest && <ChargePanel taskId={taskId} completedAt={task.completedAt} />}
+
           {task.billing && review && (
             <section className={CARD} data-testid="desk-task-review">
               <h2 className={H2}>Complexity and billing</h2>
@@ -557,7 +561,7 @@ export function TaskWorkspace({ taskId, userId }: { taskId: string; userId: stri
               {task.billing.charge && (
                 <p className="text-sm text-slate-600 mb-3" data-testid="desk-task-charge">
                   Charge: {task.billing.charge.cents != null ? `${dollars(task.billing.charge.cents)}${task.billing.units > 1 && task.billing.charge.unitCents != null ? ` (${task.billing.units} × ${dollars(task.billing.charge.unitCents)})` : ''} · ` : ''}
-                  {CHARGE_PRICING_LABELS[task.billing.charge.pricing]}. Approval comes later; nothing is invoiced from here.
+                  {CHARGE_PRICING_LABELS[task.billing.charge.pricing]}. Approved, adjusted or waived under Charge review; nothing is invoiced from here.
                 </p>
               )}
               {p.review ? (

@@ -31,6 +31,7 @@ import { loadBusinessCalendar, workdayMinutes, type BusinessCalendar } from './b
 import { CLOSED_STATUSES, TOP_LEVEL } from './task-filters';
 import { measureTurnaround, turnaroundStats, TURNAROUND_DEFAULT_PERIOD, TURNAROUND_PERIODS, type Measured, type TurnaroundPeriod, type TurnaroundStats } from './turnaround';
 import { usageReport, type CategoryUsage } from './usage';
+import { pendingChargeCounts } from './charge-approval';
 import { add, zero, type Counts } from './workload';
 
 type Db = PrismaClient;
@@ -293,6 +294,8 @@ async function agencyDashboard(db: Db, reach: { scope: DeskScope; agencyIds: str
   ]);
   // Module 53: requests flagged for reclassification, waiting on someone who may change it.
   const classFlags = await db.classificationFlag.count({ where: { agencyId: { in: ids }, closedAt: null } });
+  // Module 58: overage charges waiting for approval (a count, never amounts).
+  const charges = [...(await pendingChargeCounts(db, ids)).values()].reduce((s, n) => s + n, 0);
 
   type Extra = { waitingOnAgency: number; inReview: number };
   const total = { ...zero(), waitingOnAgency: 0, inReview: 0 };
@@ -352,8 +355,8 @@ async function agencyDashboard(db: Db, reach: { scope: DeskScope; agencyIds: str
     utilization: usage
       ? { period: usage.period, overAllowance: usage.totals.overAllowance, pending: usage.totals.pending, overageUnbilled: usage.totals.overageUnbilled, noPlan: usage.totals.noPlan }
       : null,
-    /** What waits on a manager: QA sign-off, escalations, and completed work awaiting a billing decision. */
-    awaiting: { inReview: total.inReview, escalated: total.escalated, billing: usage ? usage.totals.pending : null, classFlags },
+    /** What waits on a manager: QA sign-off, escalations, completed work awaiting a billing decision, and charges to approve (Module 58). */
+    awaiting: { inReview: total.inReview, escalated: total.escalated, billing: usage ? usage.totals.pending : null, classFlags, charges },
   };
 }
 

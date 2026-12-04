@@ -2911,6 +2911,57 @@ Module 1–44 suites re-run: all 43 earlier Desk suites passed (3,688 checks; 3,
 - **Found while checking:** the live scheduled run (every 15 minutes) issued credits to two temporary test agencies while they had a plan, after the suite had removed their credits. They were backed up and deleted by id; the credit and authorisation suites now remove credits again once the plan is gone.
 - Full regression: **57 suites, 4,718 checks, all passed**, `tsc` clean, and nothing left behind. (The Module 56 count of 4,612 left out the roles suite's 21 checks, whose result line has no failure count: it was 4,633.) A run was cut off when the session ended, leaving one accounts-suite run's agencies, users, pod and accounts; they were backed up and deleted by their tag, and the run was resumed from that suite.
 
+**Module 58 — Internal charge approval (✅ complete, 3 Dec 2026)**
+
+**Built:**
+
+- **Every overage charge is pending until decided** (client: "usage counts when the service is completed; the charge stays pending until approved, then becomes eligible for invoicing"). Usage still counts at completion. A charge recorded before this module reads as pending.
+- **The steps** (client: "VA flags; Pod Leader verifies; AM reviews and requests adjustments"):
+  - a VA who worked a completed request **flags** it for a billing review, with a note (extra scope, complexity, rush). Work within the allowance can be flagged too;
+  - the leader of the pod that did the work **verifies** the flag, from the Charges page, even on closed work they couldn't otherwise open. Not their own flag;
+  - the Account Manager **reviews** it, with a note asking for an adjustment if needed;
+  - each once, logged, and none required (decided 3 December).
+- **Deciding** (client: "Senior AM approves standard overages and adjusts or waives up to $100 per agency per month; Director of Agency Operations up to $500; COO within delegated authority; CEO / authorised administrator for exceptions and contracted pricing"):
+  - **Approve charges** (`charges.approve`: Senior AM, Director of Agency Operations, COO) approves a listed charge at its price, or less;
+  - **Price non-standard charges** (`charges.price`: Director of Agency Operations, COO) also approves "from" prices, Complex / Custom and unpriced work by setting the amount (decided 3 December);
+  - both need **Prices and contract amounts**, in the person's own agencies; **waiving** charges nothing and needs a reason; an adjustment needs a reason; a listed charge is never raised (contracted pricing stays with the CEO);
+  - **the limit:** what is taken off the list (or "from") amount, by adjusting down or waiving, counts toward a **monthly limit per agency, everyone's together** (decided 3 December). Defaults: Senior AM $100, Director $500, COO $1,000 (decided 3 December); the Super Admin (the CEO) has none. Each position's limit is set by the Super Admin on the Positions screen; a person gets the highest of their positions'. Beyond it, the refusal says how much has been taken off and asks for someone with a higher limit;
+  - decided once: two people deciding at the same moment can't both.
+- **Where it shows:**
+  - **Desk Operations → Charges:** to approve (oldest first), flagged, and the month's approved and waived charges, with the month's room on each agency;
+  - **the request page:** a Charge review panel with the status, every step and note, and what the person may do;
+  - **the Agency Operations dashboard:** charges to approve;
+  - **Usage:** each overage's approval, and the month's approved total.
+- **Amounts only with prices.** The Account Manager, VAs and Pod Leaders see the steps, never the amounts. The agency sees nothing of it. The audit log records each step without amounts or notes; the request keeps them.
+- **Reopening a request undoes its decision and review**, and what was taken off stops counting; its next completion is pending again (the history says an approval was undone).
+
+**Design decisions and their consequences:**
+
+- **The limit counts the agency's month, everyone's together** (the client's open question). A Senior AM who has used the $100 can't take more off that agency's month, even if a Director took the rest.
+- **The COO's limit is $1,000 a month per agency** (the client's open question), editable.
+- **No step is required before approval** (decided 3 December): charges never wait on a flag or a review.
+- **The Director and above price non-standard charges** (decided 3 December). Going below a "from" price counts toward the limit; setting a Complex / Custom amount takes nothing off.
+- **The Director of Virtual Operations has no billing authority** by default (client).
+
+**Not done or limited:**
+
+- **Invoicing** stays out of scope (Q6): approved charges are marked eligible, nothing more.
+- **No notification** when a charge waits or is flagged: the Charges page and the dashboard show them. In-app notifications are Module 61.
+- **A decision can't be undone** except by reopening the request.
+- **Credits on cancellation:** "released unless billable work was performed and approved" (Module 56) still always releases them.
+- **Two approvers at the same moment** could together go a little over a monthly limit: each checks the month when they decide.
+- As in earlier Phase 7 modules, the screens were not seen in a browser.
+
+**Verified:**
+
+- `tsc --noEmit` exit 0. **Database change:** one new collection (the review steps), nine fields on requests and one on positions. `db:push` adds them. **`db:seed:desk` gives the two permissions and the limits once** (see the deploy note in the handover).
+- **92 tests passed** (`script/verify-desk-charge-approval.ts`): the labels and form; the permissions and the default limits given once; recorded as pending; flag, verify and review, who may and once each; the Charges page for each position; approving at the price, adjusting and waiving with reasons, the limit counted together, a position without one, the Super Admin without one; "from" and Complex / Custom priced by the Director; decided once, at the same moment too; reopening; nothing for the agency; Usage and the dashboard; the positions screen, the navigation, the screens and routes; subtasks, non-billable work, switched-off positions, restricted requests, a leader's own flag and another pod's leader; and nothing left behind.
+- Earlier suites updated: the permission suite now finds 77 Desk routes; the navigation suite expects Charges for the Account Manager.
+- **Also fixed: removing the demo** missed records added since it was written: the monthly credits the live credit job issues to the demo agencies, classifications, overage settings, charge steps, positions held and reporting lines. Resetting the demo on 3 December left 4 credit lots and 4 entries with no agency; they were backed up and deleted, and the demo suite now checks that removal takes the credits and charge steps (83 checks).
+- **Fault check:** 66 deliberate faults, **64 caught**. 14 were missed at first; tests were added for 12 of them (subtasks, non-billable work, switched-off positions, the work and billing review permissions, a leader's own flag, another pod's leader, the flag note after verifying, the flagged tab, restricted requests, long notes) and for the dashboard's count. The 2 left can't be caught: an Account Manager's own agency is never pod work, so "pod work counts as managed" changes nothing; and the Account Manager's list stays bounded by what they can see.
+- Full regression: **58 suites, 4,810 checks, all passing**, `tsc` clean.
+- **Tests now run on a local test database** (MongoDB 8.0, the version Atlas runs, on the developer's machine), not the live one: a suite takes under a minute instead of about nine, and tests never write to production. The local database has the schema, both seeds and the live price list.
+
 ### Phase 3 — Task System Core (17 h)
 
 | # | Module | Hours | Change | Status |
@@ -2967,7 +3018,7 @@ From the client's feedback and answers of 24 November 2026 (Section 11). One par
 | 55 | Overage price list: by service, standard / complex, classification, rush +50 %, Complete discounts, custom pricing for Complex / Custom; internal subtasks, routine QA and corrections of our own work never charged | 4.5 | 🆕 D1 | ✅ Done |
 | 56 | Remarketing credit ledger: monthly issue, 90-day expiry, oldest first, maximum balance per plan with agency overrides; reserved when work begins, used on completion, released on cancellation; issued / available / reserved / used / expired / adjusted | 6.0 | 🆕 D1 | ✅ Done |
 | 57 | Agency overage authorisation: agency settings (authorise standard overages automatically, require approval before billable work begins, monthly and per-request limits, which agency users may authorise); the request waits for authorisation when required | 6.0 | 🆕 D1 | ✅ Done |
-| 58 | Internal charge approval: usage counts on completion, the charge stays pending; VA flags, Pod Leader verifies, AM reviews, Senior AM / Director / COO approve, adjust or waive within configurable limits per agency per month; approved charges become eligible for invoicing (invoicing itself stays out of scope, Q6); audited | 6.0 | 🆕 D1 | ⬜ To do |
+| 58 | Internal charge approval: usage counts on completion, the charge stays pending; VA flags, Pod Leader verifies, AM reviews, Senior AM / Director / COO approve, adjust or waive within configurable limits per agency per month; approved charges become eligible for invoicing (invoicing itself stays out of scope, Q6); audited | 6.0 | 🆕 D1 | ✅ Done |
 | 59 | Document categories separate from sensitivity: 11 configurable categories; sensitivity stays the access control; existing documents migrated | 4.0 | ✏️ D3 | ⬜ To do |
 | 60 | Configurable escalation ladder by position (VA → Pod Leader → AM → Director of Virtual Operations → COO), separate rules for urgent requests and approaching expirations | 5.0 | ✏️ Alerts | ⬜ To do |
 | 61 | Notifications for Desk staff and agency users: in-app list with unread count, role-specific events, financial notices only to authorised agency users, nothing internal shown to agencies; email / in-app preferences with mandatory notices for critical deadlines, security events and approvals | 7.0 | 🆕 Alerts | ⬜ To do |
@@ -3227,4 +3278,4 @@ DeskAuditLog       actorId, action, entity, entityId, agencyId, ip, userAgent, a
 - **Director of Virtual Operations:** operational access: all pods and Pod Leaders, VA profiles and assignments, queues and workload, productivity, SLA, turnaround, QA and capacity reporting, operational escalations, authorised agency operating instructions, agency allowances and utilization read-only. Creates and manages pods, manages Pod Leaders, assigns VAs within authorised agencies, distributes work. No default access to pricing, invoices, payment or company financial information, billing adjustments, subscription or contract changes, or sensitive-document permission administration. Department dashboards for both Directors; a consolidated dashboard for the COO.
 - Marketing, accounting, finance, sales and engineering are separate departments, outside this hierarchy.
 
-**Still open (asked 24 November 2026):** the Senior AM's sign-off on completed work, the COO's default limit, AM coverage dates, workload and capacity alert thresholds, and how the $100 / $500 limits are counted.
+**Still open (asked 24 November 2026):** the Senior AM's sign-off on completed work, AM coverage dates, and workload and capacity alert thresholds.

@@ -17,7 +17,7 @@ import { Prisma, type DeskAgencyReach, type DeskDepartment, type PrismaClient, t
 import { isDeskRole, roleLabel } from '@/lib/roles';
 import { can, DeskAccessError, isObjectId, resolveDeskScope, taskWhere, type DeskScope, type GuardContext } from './access';
 import { recordAudit, type AuditAction } from './audit';
-import { DEFAULT_POSITIONS, PERMISSION_ADDITIONS, PERMISSION_KEYS, REACH_ORDER, isPermissionKey, type PermissionKey } from './permission-catalogue';
+import { CHARGE_LIMIT_DEFAULTS, CHARGE_LIMIT_MAX_CENTS, DEFAULT_POSITIONS, PERMISSION_ADDITIONS, PERMISSION_KEYS, REACH_ORDER, isPermissionKey, type PermissionKey } from './permission-catalogue';
 import { staffProfile } from './staff-profile';
 import { CLOSED_STATUSES } from './task-filters';
 import { returnToQueue } from './task-release';
@@ -77,7 +77,27 @@ export async function placeByRole(tx: Tx | Db, user: { id: string; role: UserRol
 /** The DeskJobRun that records a catalogue addition as given. */
 export const additionMarker = (key: string) => `permission-added:${key}`;
 
-export async function ensureDefaultPositions(db: Db): Promise<{ created: string[]; staffPlaced: number; permissionsAdded: string[] }> {
+/** The DeskJobRun that records the Module 58 charge limits as given. */
+export const CHARGE_LIMITS_MARKER = 'charge-limits:58';
+
+/**
+ * Module 58: the client's adjust / waive limits, given once to the default
+ * positions that have none (recorded as a DeskJobRun), so the Super Admin's
+ * change stands. Returns what was set, for the seed's output.
+ */
+export async function applyChargeLimitDefaults(db: Db, marker = CHARGE_LIMITS_MARKER, defaults = CHARGE_LIMIT_DEFAULTS): Promise<string[]> {
+  if (await db.deskJobRun.findUnique({ where: { id: marker }, select: { id: true } })) return [];
+  const set: string[] = [];
+  for (const d of defaults) {
+    const { count } = await db.deskPosition.updateMany({ where: { code: d.code, isSystem: true, OR: [{ chargeLimitCents: null }, { chargeLimitCents: { isSet: false } }] }, data: { chargeLimitCents: d.cents } });
+    if (count) set.push(`${d.code} $${(d.cents / 100).toLocaleString('en-US')}`);
+  }
+  const now = new Date();
+  await db.deskJobRun.create({ data: { id: marker, startedAt: now, finishedAt: now, result: { module: 58, positions: set } } });
+  return set.length ? set : ['none needed'];
+}
+
+export async function ensureDefaultPositions(db: Db): Promise<{ created: string[]; staffPlaced: number; permissionsAdded: string[]; chargeLimits: string[] }> {
   const created: string[] = [];
   for (const [i, p] of DEFAULT_POSITIONS.entries()) {
     if (await db.deskPosition.findUnique({ where: { code: p.code }, select: { id: true } })) continue;
@@ -85,6 +105,7 @@ export async function ensureDefaultPositions(db: Db): Promise<{ created: string[
       data: {
         code: p.code, name: p.name, description: p.description, department: p.department, reach: p.reach,
         permissions: [...p.permissions], legacyRole: p.legacyRole, isSystem: true, sortOrder: i + 1,
+        chargeLimitCents: p.chargeLimitCents ?? null,
       },
     });
     created.push(p.code);
@@ -98,10 +119,11 @@ export async function ensureDefaultPositions(db: Db): Promise<{ created: string[
     }
   }
   const permissionsAdded = await applyPermissionAdditions(db);
+  const chargeLimits = await applyChargeLimitDefaults(db);
   let staffPlaced = 0;
   const staff = await db.user.findMany({ where: { role: { in: ['DESK_ADMIN', 'ACCOUNT_MANAGER', 'DESK_VA'] }, deskPositions: { none: {} } }, select: { id: true, role: true } });
   for (const user of staff) if (await placeByRole(db, user, null)) staffPlaced += 1;
-  return { created, staffPlaced, permissionsAdded };
+  return { created, staffPlaced, permissionsAdded, chargeLimits };
 }
 
 export interface PermissionAddition { key: PermissionKey; module: number; codes: readonly string[]; /** Tests only: another marker. */ marker?: string }
@@ -171,6 +193,7 @@ export async function listPositions(db: Db, scope: DeskScope, ctx: GuardContext 
         permissions: p.permissions.filter(isPermissionKey),
         reportsToId: p.reportsToId, reportsToName: p.reportsToId ? names.get(p.reportsToId) ?? null : null,
         legacyRole: p.legacyRole, isSystem: p.isSystem, isActive: p.isActive, updatedAt: p.updatedAt.toISOString(),
+        chargeLimitCents: p.chargeLimitCents ?? null,
         holders: p.holders.map(({ user: u }) => ({ id: u.id, name: personName(u), email: u.email, role: roleLabel(u.role), isActive: u.isActive })),
       })),
     staff: staff.map((u) => ({ id: u.id, name: personName(u), email: u.email, role: roleLabel(u.role), isActive: u.isActive, positionIds: u.deskPositions.map((d) => d.positionId) })),
@@ -210,6 +233,15 @@ function permissions(value: unknown): PermissionKey[] {
   if (unknown.length) throw bad(`Unknown permission: ${String(unknown[0]).slice(0, 60)}.`);
   const chosen = new Set(value as PermissionKey[]);
   return PERMISSION_KEYS.filter((k) => chosen.has(k));
+}
+
+/** Module 58: the adjust / waive limit, in whole cents; null = none. */
+function chargeLimit(value: unknown): number | null {
+  if (value === null || value === undefined || value === '') return null;
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 0 || value > CHARGE_LIMIT_MAX_CENTS) {
+    throw bad('The adjust and waive limit must be an amount in dollars up to $1,000,000, or empty for none.');
+  }
+  return value;
 }
 
 /** Null, or a position that exists and doesn't sit below `selfId` (no loops). */
@@ -262,6 +294,7 @@ export async function createPosition(db: Db, scope: DeskScope, input: Record<str
     department: department(input.department),
     reach: reach(input.reach),
     permissions: permissions(input.permissions ?? []),
+    chargeLimitCents: chargeLimit(input.chargeLimitCents),
   };
   return inTransaction(db, async (tx) => {
     if (await tx.deskPosition.findFirst({ where: { name: { equals: data.name, mode: 'insensitive' } }, select: { id: true } })) {
@@ -273,12 +306,12 @@ export async function createPosition(db: Db, scope: DeskScope, input: Record<str
     for (let n = 2; await tx.deskPosition.findUnique({ where: { code }, select: { id: true } }); n++) code = `${base}_${n}`;
     const last = await tx.deskPosition.findFirst({ orderBy: { sortOrder: 'desc' }, select: { sortOrder: true } });
     const position = await tx.deskPosition.create({ data: { ...data, code, reportsToId, sortOrder: (last?.sortOrder ?? 0) + 1 } });
-    await audit(tx, scope, ctx, 'position.created', position.id, { code, name: data.name, department: data.department, reach: data.reach, permissions: data.permissions, reportsToId });
+    await audit(tx, scope, ctx, 'position.created', position.id, { code, name: data.name, department: data.department, reach: data.reach, permissions: data.permissions, reportsToId, chargeLimitCents: data.chargeLimitCents });
     return { id: position.id, code };
   });
 }
 
-/** Changes any of: name, description, department, reach, permissions, reportsToId, isActive. */
+/** Changes any of: name, description, department, reach, permissions, reportsToId, isActive, chargeLimitCents. */
 export async function updatePosition(db: Db, scope: DeskScope, positionId: string, input: Record<string, unknown>, ctx: GuardContext = {}) {
   await assertSuperAdmin(db, scope, ctx);
   if (!isObjectId(positionId)) throw notFound();
@@ -287,7 +320,7 @@ export async function updatePosition(db: Db, scope: DeskScope, positionId: strin
     if (!current) throw notFound();
     const data: Prisma.DeskPositionUpdateManyMutationInput = {};
     const changes: Record<string, { from: unknown; to: unknown }> = {};
-    const set = (key: 'name' | 'description' | 'department' | 'reach' | 'reportsToId' | 'isActive', to: unknown, from: unknown) => {
+    const set = (key: 'name' | 'description' | 'department' | 'reach' | 'reportsToId' | 'isActive' | 'chargeLimitCents', to: unknown, from: unknown) => {
       if (to === from) return;
       (data as Record<string, unknown>)[key] = to;
       changes[key] = { from, to };
@@ -303,6 +336,7 @@ export async function updatePosition(db: Db, scope: DeskScope, positionId: strin
     if ('department' in input) set('department', department(input.department), current.department);
     if ('reach' in input) set('reach', reach(input.reach), current.reach);
     if ('reportsToId' in input) set('reportsToId', await reportsTo(tx, input.reportsToId, positionId), current.reportsToId);
+    if ('chargeLimitCents' in input) set('chargeLimitCents', chargeLimit(input.chargeLimitCents), current.chargeLimitCents ?? null);
     if ('permissions' in input) {
       const to = permissions(input.permissions);
       const from = current.permissions.filter(isPermissionKey);

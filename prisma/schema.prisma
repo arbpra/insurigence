@@ -1314,6 +1314,22 @@ model Task {
   overageEstimateCents   Int?
   /// When the Account Manager was told the agency hadn't answered.
   overageAuthChasedAt    DateTime?
+  /// Module 58: the internal approval of an overage charge. PENDING from the
+  /// moment it is recorded (a charge recorded before Module 58 has none: read
+  /// as pending); cleared with the charge when the request is reopened.
+  chargeApproval         ChargeApproval?
+  /// What is charged after approval (0 when waived).
+  chargeFinalCents       Int?
+  /// How much was taken off the price list's amount (adjusted down or waived);
+  /// counts toward the agency's monthly adjust / waive limit.
+  chargeReductionCents   Int?
+  chargeDecidedAt        DateTime?
+  chargeDecidedById      String?        @db.ObjectId
+  /// The review steps before approval (none is required): a VA's flag, the Pod
+  /// Leader's check of it, the Account Manager's review. History in DeskChargeStep.
+  chargeFlaggedAt        DateTime?
+  chargeVerifiedAt       DateTime?
+  chargeReviewedAt       DateTime?
 
   startedAt        DateTime?
   completedAt      DateTime?
@@ -1343,6 +1359,7 @@ model Task {
   @@index([parentTaskId])
   @@index([status, dueAt])
   @@index([agencyId, billingPeriod])
+  @@index([chargeApproval, billingPeriod])
 }
 
 /// Append-only history of a task: status changes, assignments, notes and
@@ -1768,6 +1785,44 @@ enum OverageAuthStatus {
   DECLINED
 }
 
+/// Module 58: where an overage charge stands internally. Approved charges are
+/// eligible for invoicing (invoicing itself is out of scope, Q6).
+enum ChargeApproval {
+  PENDING
+  APPROVED
+  WAIVED
+}
+
+enum ChargeStepKind {
+  /// A VA flags the work for a billing review, with a note.
+  FLAGGED
+  /// The pod's leader confirms the flag.
+  VERIFIED
+  /// The Account Manager reviews it, and may ask for an adjustment.
+  REVIEWED
+  APPROVED
+  WAIVED
+}
+
+/// Module 58: one step in a charge's review, for the request's history.
+/// Notes are internal; amounts are shown only to those who see prices.
+model DeskChargeStep {
+  id             String         @id @default(auto()) @map("_id") @db.ObjectId
+  taskId         String         @db.ObjectId
+  agencyId       String         @db.ObjectId
+  kind           ChargeStepKind
+  actorId        String         @db.ObjectId
+  note           String?
+  /// APPROVED: the amount approved. WAIVED: 0.
+  cents          Int?
+  /// How much it took off the list amount.
+  reductionCents Int?
+  createdAt      DateTime       @default(now())
+
+  @@index([taskId, createdAt])
+  @@index([agencyId, createdAt])
+}
+
 model DeskCreditLot {
   id        String        @id @default(auto()) @map("_id") @db.ObjectId
   /// monthly:<agency>:<YYYY-MM> (so a month is issued once) or adjust:<agency>:<time>.
@@ -1922,6 +1977,10 @@ model DeskPosition {
   isSystem    Boolean         @default(false)
   isActive    Boolean         @default(true)
   sortOrder   Int             @default(0)
+  /// Module 58: how much its holders may take off one agency's overage charges
+  /// in a month (adjusted down or waived, everyone's together), in cents.
+  /// Null = none. A person's limit is the highest of their positions'.
+  chargeLimitCents Int?
   createdAt   DateTime        @default(now())
   updatedAt   DateTime        @updatedAt
 

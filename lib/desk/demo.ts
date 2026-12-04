@@ -57,6 +57,17 @@ export async function removeDemo(db: Db, domain = DEMO_DOMAIN) {
   await db.deskNotification.deleteMany({ where: { OR: [{ agencyId }, { recipientId: byUser }] } });
   await db.deskMessage.deleteMany({ where: { agencyId } });
   await db.deskMessageRead.deleteMany({ where: { OR: [{ agencyId }, { userId: byUser }] } });
+  // Phase 7: the live credit job issues the demo agencies' monthly credits, and
+  // the testers may classify accounts, flag, approve or waive charges.
+  await db.deskChargeStep.deleteMany({ where: { agencyId } });
+  await db.deskCreditEntry.deleteMany({ where: { agencyId } });
+  await db.deskCreditLot.deleteMany({ where: { agencyId } });
+  await db.classificationFlag.deleteMany({ where: { agencyId } });
+  await db.accountClassificationChange.deleteMany({ where: { agencyId } });
+  await db.accountClassification.deleteMany({ where: { agencyId } });
+  await db.agencyOverageSettings.deleteMany({ where: { agencyId } });
+  await db.deskPositionHolder.deleteMany({ where: { userId: byUser } });
+  await db.deskReportingLine.deleteMany({ where: { OR: [{ userId: byUser }, { managerId: byUser }] } });
   await db.taskDocument.deleteMany({ where: { agencyId } });
   await db.taskEvent.deleteMany({ where: { agencyId } });
   await db.task.updateMany({ where: { agencyId }, data: { parentTaskId: null } });

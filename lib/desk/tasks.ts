@@ -22,7 +22,7 @@ import { can, DeskAccessError, getTaskForScope, isStaffScope, isObjectId, resolv
 import { billingPeriodOf, defaultBilling } from './billing';
 import { completionPeriod, decideBilling, giveBack, planCreditBilling, settleCreditBilling, type BillingDecision, type CreditPlan } from './billing-capture';
 import { creditTerms, creditsNeeded, isCreditWork, MAX_CREDIT_UNITS, releaseCredits, reserveCredits, syncCredits, unuseCredits } from './credits';
-import { chargeFields, classNow, priceOverage } from './charges';
+import { chargeFields, classNow, CLEARED_CHARGE_REVIEW, priceOverage } from './charges';
 import { AUTH_NOTE_MAX, AUTH_REQUEST_TEXT, loadOverageSettings, mayAuthorise, startGate, type Gate } from './overage-authorisation';
 import type { Charge } from './pricing';
 import {
@@ -462,14 +462,15 @@ export async function changeTaskStatus(
   const reopened = from === 'COMPLETED' && task.billingPeriod ? task : null;
   // Completing a request starts its follow-ups (Module 39), saved with the completion.
   const followUps = toStatus === 'COMPLETED' ? await prepareFollowUps(db, task) : [];
-  if (reopened) Object.assign(data, { billingClass: null, billingStatus: null, billingPeriod: null, billedServiceClass: null, ...chargeFields(null) });
+  // Module 58: an approval or waiver goes with the charge; the next completion is reviewed afresh.
+  if (reopened) Object.assign(data, { billingClass: null, billingStatus: null, billingPeriod: null, billedServiceClass: null, ...chargeFields(null), ...CLEARED_CHARGE_REVIEW });
 
   const agencyFacing = agencyStatus(from) !== agencyStatus(toStatus);
   const metadata: Record<string, unknown> = {
     ...(clock.meta ? { clock: clock.meta } : {}),
     // The charge's pricing, never its amount: the history and audit log are read by people who may not see prices.
     ...(billing ? { billing: { class: billing.billingClass, reason: billing.reason, period: billing.billingPeriod, ...(charge ? { pricing: charge.pricing } : {}) } } : {}),
-    ...(reopened ? { billingUndone: { class: reopened.billingClass, period: reopened.billingPeriod } } : {}),
+    ...(reopened ? { billingUndone: { class: reopened.billingClass, period: reopened.billingPeriod, ...(reopened.chargeApproval && reopened.chargeApproval !== 'PENDING' ? { approval: reopened.chargeApproval } : {}) } } : {}),
   };
   if (gate.kind === 'AUTO') {
     Object.assign(data, gate.data);

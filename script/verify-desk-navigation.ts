@@ -50,7 +50,7 @@ async function wipe() {
     ok('producer does not', labels('AGENCY', 'AGENT') === 'Overview, Requests, New request, Accounts, Messages');
     ok('CSR does not', labels('AGENCY', 'CSR') === labels('AGENCY', 'AGENT'));
     ok('VA: overview, queue and own tasks only', labels('OPS', 'DESK_VA') === 'Overview, Pod queue, My tasks');
-    ok('Account Manager adds agencies, messages, turnaround', labels('OPS', 'ACCOUNT_MANAGER') === 'Overview, Pod queue, My tasks, Agencies, Messages, Turnaround');
+    ok('Account Manager adds agencies, messages, turnaround, charges', labels('OPS', 'ACCOUNT_MANAGER') === 'Overview, Pod queue, My tasks, Agencies, Messages, Turnaround, Charges');
     ok('Operations Manager sees every operations page', navFor('OPS', 'DESK_ADMIN').length === DESK_NAV.OPS.length);
     ok('Super Admin sees every operations page', navFor('OPS', 'SUPER_ADMIN').length === DESK_NAV.OPS.length);
     ok('Desk setup lists 9 pages for the Super Admin, 8 for an Operations Manager / COO (Positions is for the Super Admin only)', navFor('ADMIN', 'SUPER_ADMIN').length === 9 && navFor('ADMIN', 'DESK_ADMIN').length === 8);

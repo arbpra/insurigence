@@ -1,7 +1,7 @@
 # The Desk — Handover Report
 
 **Date:** 22 November 2026, updated 26 November 2026
-**Covers:** the 46 modules of the Desk build plan (`THE_DESK_BUILD_PLAN.md`), 125.5 hours in total, and Modules 47–57 (positions, permissions, reporting lines and cover, Pod Leaders, dashboards, classification, plans, overage prices, remarketing credits, overage authorisation) from Phase 7
+**Covers:** the 46 modules of the Desk build plan (`THE_DESK_BUILD_PLAN.md`), 125.5 hours in total, and Modules 47–58 (positions, permissions, reporting lines and cover, Pod Leaders, dashboards, classification, plans, overage prices, remarketing credits, overage authorisation, charge approval) from Phase 7
 **Code:** merged into `main` and deployed to https://insurigence.ai (Modules 47–48 on 26 November 2026)
 
 ---
@@ -101,7 +101,7 @@ On **Desk Operations → Account Managers**, for the COO, the Director of Agency
 - When overage work is completed, its charge is recorded with the price as it was then: the amount, or "custom" for Complex / Custom work, or "no price" where none applies. A later price change doesn't alter it.
 - **Rush** is marked by staff in the request's review, at the agency's request; the agency sees it on its request.
 - Subtasks, QA reviews, follow-ups and corrections of our own work are never charged.
-- Charges are not approved or invoiced yet: approval is Module 58.
+- Charges are approved, adjusted or waived in Module 58; they are not invoiced.
 
 ### Remarketing credits (Module 56)
 
@@ -117,6 +117,13 @@ On **Desk Operations → Account Managers**, for the COO, the Director of Agency
 - It can let **standard overages** (a listed price) go ahead automatically, up to a limit per request and per month, and name who besides its Owner / Admin may authorise.
 - When work is about to begin on such a request, it **waits on the agency** (its clock stopped) and those who may authorise are emailed. They see the expected charge on the request and **authorise** (work starts) or **decline** (the request is cancelled).
 - Without a classification, a request whose price depends on it can't be started until it is classified. After 2 business days without an answer, the Account Manager is told.
+
+### Charge approval (Module 58)
+
+- Every overage charge waits for approval in **Desk Operations → Charges** (and on the request). Approved charges are eligible for invoicing; waived ones charge nothing.
+- A VA who worked the request can **flag** it for a billing review; the pod's leader **verifies** the flag; the Account Manager **reviews** it. None of these is required before approval.
+- The **Senior AM** approves listed charges; the **Director of Agency Operations** and the **COO** also set the amount of "from", Complex / Custom and unpriced charges.
+- Adjusting down or waiving counts toward a **monthly limit per agency, everyone's together**: Senior AM $100, Director $500, COO $1,000; the Super Admin has none. The Super Admin changes a position's limit on the Positions screen.
 
 ### How a request flows
 
@@ -146,11 +153,11 @@ Each step is recorded in the request's history. Every action by anyone is also r
 
 ## 3. How it was tested
 
-- **57 automated test suites** with **4,718 checks**:
+- **58 automated test suites** with **4,810 checks**:
   - 43 Desk suites from Modules 1–44;
   - the demo walkthrough (83 checks);
   - restricting a request to named people (57 checks);
-  - positions (75 checks), access by position (91 checks) and Pod Leaders (94 checks), the dashboards (62 checks), classification (67 checks), plans (64 checks), overage prices (87 checks) and remarketing credits (88 checks) and overage authorisation (85 checks);
+  - positions (75 checks), access by position (91 checks) and Pod Leaders (94 checks), the dashboards (62 checks), classification (67 checks), plans (64 checks), overage prices (87 checks) and remarketing credits (88 checks) and overage authorisation (85 checks) and charge approval (92 checks);
   - the two older text-matching and user-responses suites (25 checks).
 
   They all pass. They run against the real database through the real API routes, signed in as real people. Each one cleans up its own temporary records.
@@ -177,9 +184,9 @@ Each step is recorded in the request's history. Every action by anyone is also r
 
 These steps are for whoever runs the hosting. Steps 1–4 are required before go-live; steps 5 and 6 are needed for the first agency. **Status on 22 November 2026:** steps 1, 2, 3 and 5 are done; in step 4 everything but R2 is set; step 6 waits for R2.
 
-**Status on 2 December 2026:** Modules 47–56 are live. On 26 November insurigence.ai was first found to be running a build without The Desk; the new code was then pulled, built and started, and the seven positions created. The site runs on an Ubuntu server behind nginx, so the server settings below belong **on that server**. **Alerts:** the app now runs the alert check itself every 15 minutes (`DESK_ALERT_CHECK_MINUTES=15` on the server); runs were confirmed at 02:34 and 02:48 UTC on 26 November. The GitHub schedule stays as a backup. Its runs from 23 to 25 November failed because the site was running a build without The Desk; the first run after the rebuild succeeded.
+**Status on 3 December 2026:** Modules 47–57 are live. On 26 November insurigence.ai was first found to be running a build without The Desk; the new code was then pulled, built and started, and the seven positions created. The site runs on an Ubuntu server behind nginx, so the server settings below belong **on that server**. **Alerts:** the app now runs the alert check itself every 15 minutes (`DESK_ALERT_CHECK_MINUTES=15` on the server); runs were confirmed at 02:34 and 02:48 UTC on 26 November. The GitHub schedule stays as a backup. Its runs from 23 to 25 November failed because the site was running a build without The Desk; the first run after the rebuild succeeded.
 
-**Each time code is deployed,** on that server: `git pull origin main`, `npm ci`, `npm run db:push`, `npm run build`, `npm run db:seed:desk`, then restart the app. A push to GitHub alone doesn't update the site. **Module 50 needs both database steps:** `db:push` adds the reporting-line and cover collections (already added to the shared database on 26 November, so there it changes nothing), and `db:seed:desk` should print "Permissions added: team.manage → COO, DIRECTOR_AGENCY_OPS, SENIOR_AM" the first time (nothing on later runs). **Module 52:** `db:seed:desk` should print "Permissions added: dashboard.virtual_ops → COO, DIRECTOR_VIRTUAL_OPS, POD_LEADER" and "dashboard.agency_ops → COO, DIRECTOR_AGENCY_OPS, SENIOR_AM" the first time; until it has run, nobody sees the Dashboards page. **Module 53 needs both database steps:** `db:push` adds the classification collections, and `db:seed:desk` should print "Permissions added" for `classification.set`, `classification.override` and `classification.flag` the first time; until it has run, nobody can classify or flag. **Module 54:** `db:seed:desk` should print "Plan figures entered: CORE, GROWTH, COMPLETE" the first time (nothing on later runs, and a plan someone has already changed is left alone). **Module 55 needs both database steps:** `db:push` adds the price list and the charge fields, and `db:seed:desk` should print "Overage prices entered: COI, ENDORSEMENT, RENEWAL, REMARKETING, NEW_BUSINESS_SUBMISSION, QUOTE_MANAGEMENT" the first time (nothing on later runs). **Module 56 needs both database steps:** `db:push` adds the credit collections and their unique key, and `db:seed:desk` should print "Permissions added: credits.adjust → COO, DIRECTOR_AGENCY_OPS" the first time. Each agency's credits start with the month they are first caught up (by the scheduled run or by opening its Usage line); earlier months are not issued. **Module 57:** `db:push` adds the agencies' overage settings and the request fields; the seed prints nothing new. Nothing changes for an agency until it requires approval.
+**Each time code is deployed,** on that server: `git pull origin main`, `npm ci`, `npm run db:push`, `npm run build`, `npm run db:seed:desk`, then restart the app. A push to GitHub alone doesn't update the site. **Module 50 needs both database steps:** `db:push` adds the reporting-line and cover collections (already added to the shared database on 26 November, so there it changes nothing), and `db:seed:desk` should print "Permissions added: team.manage → COO, DIRECTOR_AGENCY_OPS, SENIOR_AM" the first time (nothing on later runs). **Module 52:** `db:seed:desk` should print "Permissions added: dashboard.virtual_ops → COO, DIRECTOR_VIRTUAL_OPS, POD_LEADER" and "dashboard.agency_ops → COO, DIRECTOR_AGENCY_OPS, SENIOR_AM" the first time; until it has run, nobody sees the Dashboards page. **Module 53 needs both database steps:** `db:push` adds the classification collections, and `db:seed:desk` should print "Permissions added" for `classification.set`, `classification.override` and `classification.flag` the first time; until it has run, nobody can classify or flag. **Module 54:** `db:seed:desk` should print "Plan figures entered: CORE, GROWTH, COMPLETE" the first time (nothing on later runs, and a plan someone has already changed is left alone). **Module 55 needs both database steps:** `db:push` adds the price list and the charge fields, and `db:seed:desk` should print "Overage prices entered: COI, ENDORSEMENT, RENEWAL, REMARKETING, NEW_BUSINESS_SUBMISSION, QUOTE_MANAGEMENT" the first time (nothing on later runs). **Module 56 needs both database steps:** `db:push` adds the credit collections and their unique key, and `db:seed:desk` should print "Permissions added: credits.adjust → COO, DIRECTOR_AGENCY_OPS" the first time. Each agency's credits start with the month they are first caught up (by the scheduled run or by opening its Usage line); earlier months are not issued. **Module 57:** `db:push` adds the agencies' overage settings and the request fields; the seed prints nothing new. Nothing changes for an agency until it requires approval. **Module 58 needs both database steps:** `db:push` adds the review steps and the new fields, and `db:seed:desk` should print "Permissions added: charges.approve → COO, DIRECTOR_AGENCY_OPS, SENIOR_AM" and "charges.price → COO, DIRECTOR_AGENCY_OPS", and "Charge limits set: COO $1,000, DIRECTOR_AGENCY_OPS $500, SENIOR_AM $100" the first time; until it has run, nobody can approve charges.
 
 | # | Step | Why |
 |---|---|---|
@@ -261,7 +268,7 @@ Each one has a working placeholder, and can be changed on screen unless noted.
 - **Removing it:** `npm run db:seed:desk-demo -- --remove` takes it out; `-- --reset` takes it out and creates it again. Removal touches only demo records. It refuses to run if a real person has been added to a demo agency.
 - **Before real agencies go live, remove the demo from that database.** The demo VAs sit in the real pods, so they would see the work of any real agency that authorises a whole pod.
 
-The demo was loaded on the live database for the owner's click-through on 22 November 2026, every sign-in was checked, and it was then removed (2 agencies, 10 people, 13 requests). It is **not** loaded now.
+The demo was loaded on the live database for the owner's click-through on 22 November 2026, every sign-in was checked, and it was then removed (2 agencies, 10 people, 13 requests). **It was loaded again on 3 December 2026** for the client's VA testers (with a new password) and **is loaded now**: remove it before a real agency goes live.
 
 ---
 
@@ -317,7 +324,7 @@ Suggested order:
 
 1. **Renewal pipeline.** Policy expiration dates, the indexes and the expiration-based targets (90–120 and 45–60 days) are already in place, and the Account Manager dashboard already lists upcoming renewals. Creating renewal requests automatically is the natural first workflow.
 2. **COI workflow** for Pod 1, using the ACORD generation and COI assistant already in Insurigence.
-3. **Invoicing** (plans are Module 54; overage prices and recorded charges are Module 55; remarketing credits are Module 56; the agency's authorisation is Module 57).
+3. **Invoicing** (plans are Module 54; overage prices and recorded charges are Module 55; remarketing credits are Module 56; the agency's authorisation is Module 57; approved charges are Module 58).
 4. **AI assistance.** Tasks already record whether a person or AI created them, linked to the existing AI audit trail, so AI suggestions can follow the same rules as people.
 
 ---

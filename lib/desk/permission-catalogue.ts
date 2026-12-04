@@ -48,6 +48,8 @@ export const PERMISSIONS = [
   { key: 'usage.view', group: 'Oversight', label: 'Allowances and utilization', description: 'Monthly usage against plan allowances, without prices.' },
   { key: 'billing.prices', group: 'Oversight', label: 'Prices and contract amounts', description: 'Plan prices, overage prices and agency contract amounts.' },
   { key: 'credits.adjust', group: 'Oversight', label: 'Adjust remarketing credits', description: 'Add credits to an agency, or remove available ones, with a reason. Seeing the credits needs Allowances and utilization.' },
+  { key: 'charges.approve', group: 'Oversight', label: 'Approve charges', description: 'Approve overage charges at their listed price, and adjust or waive them within the position\'s monthly limit per agency. Needs prices and contract amounts too.' },
+  { key: 'charges.price', group: 'Oversight', label: 'Price non-standard charges', description: 'Approve charges without a fixed price ("from" prices, Complex / Custom, no price) by setting the amount. Going below a "from" price counts toward the limit.' },
   { key: 'audit.view', group: 'Oversight', label: 'Audit log', description: 'Read and export the audit log.' },
   { key: 'dashboard.virtual_ops', group: 'Oversight', label: 'Virtual Operations dashboard', description: 'Workload, productivity, QA, targets and capacity of the pods in reach (for a Pod Leader, the pods they lead). With usage, allowances read-only, never prices.' },
   { key: 'dashboard.agency_ops', group: 'Oversight', label: 'Agency Operations dashboard', description: 'The agencies in reach, Account Manager performance, utilization and work awaiting a billing decision. Never prices.' },
@@ -88,6 +90,8 @@ export interface DefaultPosition {
   legacyRole: UserRole | null;
   description: string;
   permissions: readonly PermissionKey[];
+  /** Module 58: the monthly adjust / waive limit per agency, in cents. */
+  chargeLimitCents?: number;
 }
 
 const ALL_PERMISSIONS = PERMISSION_KEYS;
@@ -101,7 +105,7 @@ export const DEFAULT_POSITIONS: readonly DefaultPosition[] = [
   {
     code: 'COO', name: 'Chief Operating Officer', department: 'EXECUTIVE', reach: 'ALL', reportsTo: null, legacyRole: 'DESK_ADMIN',
     description: 'Runs both departments. Replaces the Operations Manager.',
-    permissions: ALL_PERMISSIONS,
+    permissions: ALL_PERMISSIONS, chargeLimitCents: 100_000,
   },
   {
     code: 'DIRECTOR_VIRTUAL_OPS', name: 'Director of Virtual Operations', department: 'VIRTUAL_OPERATIONS', reach: 'ALL', reportsTo: 'COO', legacyRole: null,
@@ -121,12 +125,14 @@ export const DEFAULT_POSITIONS: readonly DefaultPosition[] = [
   {
     code: 'DIRECTOR_AGENCY_OPS', name: 'Director of Agency Operations', department: 'AGENCY_OPERATIONS', reach: 'ALL', reportsTo: 'COO', legacyRole: null,
     description: 'Oversees Senior Account Managers, Account Managers and the agency relationships, settings, billing and utilization.',
-    permissions: ['requests.assign', 'requests.escalate', 'requests.restrict', 'requests.classify', 'accounts.view', 'accounts.edit', 'messages.agency', 'agencies.setup', 'team.manage', 'workload.view', 'turnaround.view', 'usage.view', 'billing.prices', 'credits.adjust', 'documents.all_categories', 'dashboard.agency_ops', 'classification.set', 'classification.override', 'classification.flag'],
+    permissions: ['requests.assign', 'requests.escalate', 'requests.restrict', 'requests.classify', 'accounts.view', 'accounts.edit', 'messages.agency', 'agencies.setup', 'team.manage', 'workload.view', 'turnaround.view', 'usage.view', 'billing.prices', 'credits.adjust', 'charges.approve', 'charges.price', 'documents.all_categories', 'dashboard.agency_ops', 'classification.set', 'classification.override', 'classification.flag'],
+    chargeLimitCents: 50_000,
   },
   {
     code: 'SENIOR_AM', name: 'Senior Account Manager', department: 'AGENCY_OPERATIONS', reach: 'SUPERVISED', reportsTo: 'DIRECTOR_AGENCY_OPS', legacyRole: null,
     description: 'Supervises Account Managers and covers for them. Cannot change contracts, pricing or contracted allowances.',
-    permissions: ['requests.work', 'requests.assign', 'requests.escalate', 'requests.restrict', 'requests.classify', 'accounts.view', 'accounts.edit', 'messages.agency', 'team.manage', 'turnaround.view', 'usage.view', 'billing.prices', 'documents.all_categories', 'dashboard.agency_ops', 'classification.set', 'classification.override', 'classification.flag'],
+    permissions: ['requests.work', 'requests.assign', 'requests.escalate', 'requests.restrict', 'requests.classify', 'accounts.view', 'accounts.edit', 'messages.agency', 'team.manage', 'turnaround.view', 'usage.view', 'billing.prices', 'charges.approve', 'documents.all_categories', 'dashboard.agency_ops', 'classification.set', 'classification.override', 'classification.flag'],
+    chargeLimitCents: 10_000,
   },
   {
     code: 'AM', name: 'Account Manager', department: 'AGENCY_OPERATIONS', reach: 'ASSIGNED', reportsTo: 'SENIOR_AM', legacyRole: 'ACCOUNT_MANAGER',
@@ -151,7 +157,24 @@ export const PERMISSION_ADDITIONS: readonly { key: PermissionKey; module: number
   { key: 'classification.flag', module: 53, codes: ['COO', 'DIRECTOR_VIRTUAL_OPS', 'POD_LEADER', 'VA', 'DIRECTOR_AGENCY_OPS', 'SENIOR_AM', 'AM'] },
   // Client, 24 Nov 2026: the Director of Agency Operations and the COO adjust allowances and caps within their authority.
   { key: 'credits.adjust', module: 56, codes: ['COO', 'DIRECTOR_AGENCY_OPS'] },
+  // Client, 24 Nov 2026: the Senior AM approves standard overages; the Director and COO also price the rest (decided 3 Dec 2026).
+  { key: 'charges.approve', module: 58, codes: ['COO', 'DIRECTOR_AGENCY_OPS', 'SENIOR_AM'] },
+  { key: 'charges.price', module: 58, codes: ['COO', 'DIRECTOR_AGENCY_OPS'] },
 ];
+
+/**
+ * Module 58: the client's adjust / waive limits per agency per month (Senior
+ * AM $100, Director of Agency Operations $500; the COO's $1,000 decided 3 Dec
+ * 2026). Given once to the default positions that have none, like the
+ * permission additions, so a change by the Super Admin stands.
+ */
+export const CHARGE_LIMIT_DEFAULTS: readonly { code: string; cents: number }[] = [
+  { code: 'COO', cents: 100_000 },
+  { code: 'DIRECTOR_AGENCY_OPS', cents: 50_000 },
+  { code: 'SENIOR_AM', cents: 10_000 },
+];
+/** The most a position's limit can be: $1,000,000. */
+export const CHARGE_LIMIT_MAX_CENTS = 100_000_000;
 
 /** Reach from widest to narrowest, for showing the widest a person has. */
 export const REACH_ORDER: readonly DeskAgencyReach[] = ['ALL', 'SUPERVISED', 'ASSIGNED', 'POD'];

@@ -280,6 +280,10 @@ async function snapshot() {
       // Taken before removal: deleting a person only blanks the person on their sign-in history, so it is found by id.
       const eventIds = (await prisma.activityEvent.findMany({ where: { OR: [{ agencyId: { in: [harbor.id, summit.id] } }, { userId: { in: users.map((u) => u.id) } }] }, select: { id: true } })).map((e) => e.id);
       ok('the sign-ins left a history to remove', eventIds.length > 0, eventIds.length);
+      // What the live credit job and the testers add (Modules 53–58), so removal is shown to take it.
+      const lot = await prisma.deskCreditLot.create({ data: { key: `m45test-lot-${harbor.id}`, agencyId: harbor.id, kind: 'MONTHLY', period: '2026-12', issuedAt: new Date(), expiresAt: new Date(Date.now() + 86_400_000), entitled: 3, issued: 3, available: 3 } });
+      await prisma.deskCreditEntry.create({ data: { agencyId: harbor.id, lotId: lot.id, kind: 'ISSUED', units: 3, at: new Date() } });
+      await prisma.deskChargeStep.create({ data: { agencyId: harbor.id, taskId: tasks[0].id, kind: 'FLAGGED', actorId: users[0].id, note: 'm45test' } });
       const lookalike = await prisma.user.create({ data: { email: `lookalike@${DOMAIN.replace(/\.invalid$/, 'xinvalid')}`, role: 'CSR' } });
       const r = await removeDemo(prisma, DOMAIN);
       ok('removal takes the agencies, people and requests', r.agencies === 2 && r.users === 10 && r.tasks === tasks.length + 1, r);
@@ -291,6 +295,7 @@ async function snapshot() {
         prisma.taskEvent.count({ where: { agencyId: ids } }), prisma.deskAuditLog.count({ where: { OR: [{ agencyId: ids }, { actorId: people }] } }),
         prisma.deskMessage.count({ where: { agencyId: ids } }), prisma.podMember.count({ where: { userId: people } }), prisma.agencyPodAccess.count({ where: { agencyId: ids } }),
         prisma.session.count({ where: { userId: people } }), prisma.activityEvent.count({ where: { OR: [{ id: { in: eventIds } }, { userId: people }] } }), prisma.agencyDeskPlan.count({ where: { agencyId: ids } }),
+        prisma.deskCreditLot.count({ where: { agencyId: ids } }), prisma.deskCreditEntry.count({ where: { agencyId: ids } }), prisma.deskChargeStep.count({ where: { agencyId: ids } }),
       ]);
       ok('…and everything tied to them', left.every((n) => n === 0), left);
       ok('nothing else in the database changed', (await snapshot()) === before && (await prisma.task.count()) === tasksBefore);
@@ -308,6 +313,9 @@ async function snapshot() {
     await prisma.deskAuditLog.deleteMany({ where: { OR: [{ actorId: people }, { agencyId: ids }] } });
     await prisma.activityEvent.deleteMany({ where: { OR: [{ userId: people }, { agencyId: ids }] } });
     await prisma.session.deleteMany({ where: { userId: people } });
+    await prisma.deskChargeStep.deleteMany({ where: { agencyId: ids } });
+    await prisma.deskCreditEntry.deleteMany({ where: { agencyId: ids } });
+    await prisma.deskCreditLot.deleteMany({ where: { agencyId: ids } });
     const left = await findDemo(prisma, DOMAIN);
     if (left.agencies.length || left.users.length) { console.error('left behind', left); fail += 1; }
     console.log(`\n${pass} passed, ${fail} failed`);

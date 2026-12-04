@@ -56,6 +56,8 @@ export interface DeskNavItem {
   kinds?: readonly DeskScope['kind'][];
   /** Module 51: also for a Pod Leader whose pod positions allow one of the permissions, for the pods they lead. */
   podLeads?: boolean;
+  /** Module 58: also for anyone who leads a pod, whatever their pod positions allow. */
+  anyLead?: boolean;
 }
 
 /** What navigation needs to know about a person: plain data, so the browser shell can use it. */
@@ -98,6 +100,7 @@ const isStaffKind = (who: NavAccess) => who.kind === 'PLATFORM' || who.kind === 
 function shows(item: DeskNavItem, who: NavAccess): boolean {
   if (item.roles && !item.roles.includes(who.role)) return false;
   if (item.podLeads && item.permissions?.some((p) => who.leadPermissions?.includes(p))) return true;
+  if (item.anyLead && who.leadPermissions) return true;
   if (item.permissions && !item.permissions.some((p) => who.permissions.includes(p))) return false;
   if (item.kinds && !item.kinds.includes(who.kind)) return false;
   return true;
@@ -123,6 +126,7 @@ export const DESK_NAV: Record<DeskArea, readonly DeskNavItem[]> = {
     { label: 'Account Managers', href: '/desk-ops/account-managers', icon: 'staff', module: 50, summary: 'Who reports to whom, cover for absences, and moving agencies between Account Managers.', permissions: ['team.manage'], kinds: MANAGED },
     { label: 'Workload', href: '/desk-ops/workload', icon: 'layers', module: 40, summary: 'All work across agencies and pods (for a Pod Leader, the pods they lead); reassign and escalate.', permissions: ['workload.view'], kinds: ALL_AGENCIES, podLeads: true },
     { label: 'Turnaround', href: '/desk-ops/metrics', icon: 'chart', module: 42, summary: 'Turnaround by pod, VA and agency, in business time.', permissions: ['turnaround.view'], kinds: MANAGED },
+    { label: 'Charges', href: '/desk-ops/charges', icon: 'receipt', module: 58, summary: 'Overage charges to review and approve, adjust or waive; flags on completed work (for a Pod Leader, flags to verify in the pods they lead).', permissions: ['charges.approve', 'charges.price', 'requests.classify'], kinds: MANAGED, anyLead: true },
     { label: 'Usage & audit', href: '/desk-ops/usage', icon: 'receipt', module: 43, summary: 'Monthly usage against plan allowances, and the audit log.', permissions: ['usage.view', 'audit.view'], kinds: ALL_AGENCIES },
   ],
   ADMIN: [

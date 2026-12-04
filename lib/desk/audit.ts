@@ -30,6 +30,7 @@ export const AUDIT_ACTIONS = [
   'plan.created', 'plan.changed',
   'price.created', 'price.changed',
   'credits.adjusted',
+  'charge.flagged', 'charge.verified', 'charge.reviewed', 'charge.approved', 'charge.waived',
   'usage.viewed', 'audit.viewed', 'audit.exported',
   'access.denied',
 ] as const;

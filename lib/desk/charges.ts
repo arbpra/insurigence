@@ -41,12 +41,23 @@ export async function priceOverage(db: Db, task: ChargeTask, serviceClass: Servi
   return priceCharge(lines, task, serviceClass, agencyPlan?.planId ?? null);
 }
 
-/** The task fields a charge sets; null clears them (not an overage, or reopened). */
+/**
+ * The task fields a charge sets; null clears them (not an overage, or reopened).
+ * Module 58: a charge recorded is pending approval; any earlier decision goes with it.
+ */
 export function chargeFields(charge: Charge | null) {
   return {
     chargePricing: charge?.pricing ?? null,
     chargePriceId: charge?.priceId ?? null,
     chargeUnitCents: charge?.unitCents ?? null,
     chargeCents: charge?.cents ?? null,
+    chargeApproval: charge ? 'PENDING' as const : null,
+    chargeFinalCents: null,
+    chargeReductionCents: null,
+    chargeDecidedAt: null,
+    chargeDecidedById: null,
   };
 }
+
+/** Module 58: the review steps, cleared when a request is reopened (its next completion is reviewed afresh). */
+export const CLEARED_CHARGE_REVIEW = { chargeFlaggedAt: null, chargeVerifiedAt: null, chargeReviewedAt: null } as const;
