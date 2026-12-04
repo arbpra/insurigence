@@ -53,7 +53,7 @@ async function wipe() {
     ok('Account Manager adds agencies, messages, turnaround, charges', labels('OPS', 'ACCOUNT_MANAGER') === 'Overview, Pod queue, My tasks, Agencies, Messages, Turnaround, Charges');
     ok('Operations Manager sees every operations page', navFor('OPS', 'DESK_ADMIN').length === DESK_NAV.OPS.length);
     ok('Super Admin sees every operations page', navFor('OPS', 'SUPER_ADMIN').length === DESK_NAV.OPS.length);
-    ok('Desk setup lists 9 pages for the Super Admin, 8 for an Operations Manager / COO (Positions is for the Super Admin only)', navFor('ADMIN', 'SUPER_ADMIN').length === 9 && navFor('ADMIN', 'DESK_ADMIN').length === 8);
+    ok('Desk setup lists 11 pages for the Super Admin, 10 for an Operations Manager / COO (Positions is for the Super Admin only)', navFor('ADMIN', 'SUPER_ADMIN').length === 11 && navFor('ADMIN', 'DESK_ADMIN').length === 10);
 
     console.log('Every sidebar entry is real');
     const all = Object.entries(DESK_NAV).flatMap(([area, items]) => items.map((i) => ({ area: area as DeskArea, ...i })));

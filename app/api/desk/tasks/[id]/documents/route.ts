@@ -10,7 +10,10 @@ type Context = { params: Promise<{ id: string }> };
 /** Room for the form's own fields around the file. */
 const FORM_OVERHEAD = 64 * 1024;
 
-/** Multipart form: file, sensitivity (GENERAL | POLICY | FINANCIAL | PERSONAL), and for staff visibility (INTERNAL | AGENCY). One file per call. */
+/**
+ * Multipart form: file, categoryId (Module 59), sensitivity (GENERAL | POLICY | FINANCIAL | PERSONAL; the
+ * category's suggestion when left out), and for staff visibility (INTERNAL | AGENCY). One file per call.
+ */
 export async function POST(request: NextRequest, { params }: Context) {
   try {
     const { id } = await params;
@@ -27,7 +30,8 @@ export async function POST(request: NextRequest, { params }: Context) {
     const doc = await addTaskDocument(prisma, scope, id, {
       fileName: file.name,
       bytes: new Uint8Array(await file.arrayBuffer()),
-      sensitivity: form.get('sensitivity'),
+      categoryId: form.get('categoryId') ?? undefined,
+      sensitivity: form.get('sensitivity') ?? undefined,
       visibility: form.get('visibility') ?? undefined,
     }, ctx);
     return NextResponse.json(doc, { status: 201 });

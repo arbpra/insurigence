@@ -8,8 +8,8 @@ import { COMPLEXITY_LABELS, PRIORITY_LABELS, TASK_TYPE_LABELS } from '@/lib/desk
 import { SERVICE_CATEGORY_LABELS } from '@/lib/desk/billing';
 import { dollars } from '@/lib/desk/plan-view';
 import { CHARGE_PRICING_LABELS } from '@/lib/desk/pricing';
-import { SENSITIVITY_LABELS } from '@/lib/desk/need-to-know';
-import { CATEGORY_HINTS, DOCUMENT_ACCEPT, DOCUMENT_KINDS_TEXT, formatBytes, precheckDocument } from '@/lib/desk/document-files';
+import { DOCUMENT_ACCEPT, DOCUMENT_KINDS_TEXT, formatBytes, precheckDocument } from '@/lib/desk/document-files';
+import { DocumentClassifier, UNCLASSIFIED, appendClassification, classified, useDocumentCategories, type Classification } from '@/components/desk/documents/DocumentClassifier';
 import { STATUS_LABELS, moveLabel, needsReason, reasonPrompt } from '@/lib/desk/task-statuses';
 import { MAX_CREDITS, MAX_UNITS, NOTE_MAX, REVIEW_REASON_MAX, SUBTASK_TITLE_MAX, eventLines, eventTitle, reviewBody, type ReviewState, type StaffEvent } from '@/lib/desk/task-workspace';
 import { PRIORITY_BADGE, dueLabel } from '@/lib/desk/queue-view';
@@ -19,7 +19,7 @@ import { ChargePanel } from '@/components/desk/charges/ChargePanel';
 
 type Person = { id: string; name: string } | null;
 interface Doc {
-  id: string; fileName: string; fileSize: number; sensitivity: DocumentSensitivity; sensitivityLabel: string;
+  id: string; fileName: string; fileSize: number; sensitivity: DocumentSensitivity; sensitivityLabel: string; categoryLabel: string;
   visibility?: 'INTERNAL' | 'AGENCY'; addedBy: string; createdAt: string; viewable: boolean; canRemove: boolean;
 }
 interface Detail {
@@ -66,7 +66,6 @@ const BUTTON = 'px-3 py-1.5 text-sm rounded-lg font-medium disabled:opacity-50';
 const PRIMARY = `${BUTTON} text-white`;
 const SECONDARY = `${BUTTON} border border-slate-300 bg-white text-slate-700`;
 const H2 = 'text-base font-semibold text-slate-900 mb-3';
-const CATEGORIES = Object.keys(SENSITIVITY_LABELS) as DocumentSensitivity[];
 const TYPES = Object.entries(TASK_TYPE_LABELS) as [string, string][];
 
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '—');
@@ -87,7 +86,8 @@ export function TaskWorkspace({ taskId, userId }: { taskId: string; userId: stri
   const [podPicker, setPodPicker] = useState(false);
   const [restriction, setRestriction] = useState<RestrictionForm | 'loading' | null>(null);
   const [note, setNote] = useState({ body: '', shared: false });
-  const [upload, setUpload] = useState<{ file: File | null; sensitivity: DocumentSensitivity | ''; shared: boolean }>({ file: null, sensitivity: '', shared: false });
+  const [upload, setUpload] = useState<{ file: File | null; kind: Classification; shared: boolean }>({ file: null, kind: UNCLASSIFIED, shared: false });
+  const docCategories = useDocumentCategories();
   const fileInput = useRef<HTMLInputElement>(null);
   const [review, setReview] = useState<ReviewState | null>(null);
   const [subtask, setSubtask] = useState<{ type: string; title: string; description: string } | null>(null);
@@ -196,10 +196,10 @@ export function TaskWorkspace({ taskId, userId }: { taskId: string; userId: stri
   const uploadProblem = useMemo(() => (upload.file ? precheckDocument(upload.file.name, upload.file.size) : null), [upload.file]);
 
   async function sendFile() {
-    if (!upload.file || !upload.sensitivity || uploadProblem) return;
+    if (!upload.file || !classified(upload.kind) || uploadProblem) return;
     const form = new FormData();
     form.append('file', upload.file);
-    form.append('sensitivity', upload.sensitivity);
+    appendClassification(form, upload.kind);
     form.append('visibility', upload.shared ? 'AGENCY' : 'INTERNAL');
     const ok = await act(async () => {
       const res = await fetch(`/api/desk/tasks/${taskId}/documents`, { method: 'POST', body: form });
@@ -207,7 +207,7 @@ export function TaskWorkspace({ taskId, userId }: { taskId: string; userId: stri
       if (!res.ok) throw new ApiError(body.error || 'The file could not be attached.', res.status, body.code);
     }, `${upload.file.name} attached${upload.shared ? ' and shared with the agency' : ''}.`);
     if (ok) {
-      setUpload({ file: null, sensitivity: '', shared: false });
+      setUpload({ file: null, kind: UNCLASSIFIED, shared: false });
       if (fileInput.current) fileInput.current.value = '';
     }
   }
@@ -509,7 +509,7 @@ export function TaskWorkspace({ taskId, userId }: { taskId: string; userId: stri
               {task.documents.map((d) => (
                 <li key={d.id} className="border border-slate-200 rounded-lg p-3 text-sm min-w-0" data-testid="desk-task-document">
                   <a href={`/api/desk/documents/${d.id}${d.viewable ? '?view=1' : ''}`} target="_blank" rel="noopener noreferrer" className="font-medium underline break-all" style={{ color: ACCENT }} data-testid="desk-task-document-open">{d.fileName}</a>
-                  <p className="text-slate-500 mt-0.5">{d.sensitivityLabel} · {formatBytes(d.fileSize)} · {d.visibility === 'AGENCY' ? 'Shared with the agency' : 'Internal'}</p>
+                  <p className="text-slate-500 mt-0.5">{d.categoryLabel}{d.categoryLabel !== d.sensitivityLabel ? ` · ${d.sensitivityLabel}` : ''} · {formatBytes(d.fileSize)} · {d.visibility === 'AGENCY' ? 'Shared with the agency' : 'Internal'}</p>
                   <p className="text-slate-500">{d.addedBy} · {when(d.createdAt)}</p>
                   <div className="flex gap-3 mt-1">
                     {d.viewable && <a href={`/api/desk/documents/${d.id}`} className="text-slate-700 underline" data-testid="desk-task-document-download">Download</a>}
@@ -523,16 +523,13 @@ export function TaskWorkspace({ taskId, userId }: { taskId: string; userId: stri
                 <input ref={fileInput} type="file" accept={DOCUMENT_ACCEPT} aria-label="File" className="text-sm min-w-0"
                   onChange={(e) => setUpload({ ...upload, file: e.target.files?.[0] ?? null })} data-testid="desk-task-upload-file" />
                 {uploadProblem && <p className="text-sm text-red-600" data-testid="desk-task-upload-problem">{uploadProblem}</p>}
-                <select aria-label="Category" className={INPUT} value={upload.sensitivity} onChange={(e) => setUpload({ ...upload, sensitivity: e.target.value as DocumentSensitivity })} data-testid="desk-task-upload-category">
-                  <option value="">Choose a category…</option>
-                  {CATEGORIES.map((c) => <option key={c} value={c}>{SENSITIVITY_LABELS[c]}</option>)}
-                </select>
-                {upload.sensitivity && <p className="text-xs text-slate-500">{CATEGORY_HINTS[upload.sensitivity]}</p>}
+                <DocumentClassifier value={upload.kind} onChange={(kind) => setUpload({ ...upload, kind })} categories={docCategories.categories} error={docCategories.error}
+                  inputClass={INPUT} testId="desk-task-upload" />
                 <label className="flex items-center gap-2 text-sm text-slate-700">
                   <input type="checkbox" checked={upload.shared} onChange={(e) => setUpload({ ...upload, shared: e.target.checked })} data-testid="desk-task-upload-shared" />
                   Share with the agency
                 </label>
-                <button type="button" className={PRIMARY} style={{ backgroundColor: ACCENT }} disabled={busy || !upload.file || !upload.sensitivity || !!uploadProblem} onClick={() => void sendFile()} data-testid="desk-task-upload-send">Attach</button>
+                <button type="button" className={PRIMARY} style={{ backgroundColor: ACCENT }} disabled={busy || !upload.file || !classified(upload.kind) || !!uploadProblem} onClick={() => void sendFile()} data-testid="desk-task-upload-send">Attach</button>
                 <p className="text-xs text-slate-500">{DOCUMENT_KINDS_TEXT}, up to 9 MB. Internal unless shared.</p>
               </div>
             )}

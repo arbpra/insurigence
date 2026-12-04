@@ -1252,8 +1252,14 @@ model Task {
   /// in alertDueAt — 1 due soon, 2 overdue, 3 escalated to the Operations
   /// Managers. When dueAt changes (moved, or pushed out by a wait) the ladder
   /// starts again for the new date. Unset = nothing sent yet.
+  /// Module 60: read only for alerts sent before the configurable ladder.
   alertLevel       Int?
   alertDueAt       DateTime?
+  /// Module 60: the ladder the task is on and the step last sent (its business
+  /// minutes from the due time: negative before, 0 when missed, positive after),
+  /// for the due date in alertDueAt.
+  alertLadder      EscalationLadder?
+  alertMinutes     Int?
 
   /// Need-to-know: when non-empty, only these Desk staff (plus the agency's
   /// Account Managers and Operations Managers) may see the task. Agency users
@@ -1398,7 +1404,11 @@ model TaskDocument {
   visibility   DeskVisibility @default(INTERNAL)
   /// Required, no default: the uploader classifies every file, so an
   /// unclassified financial document can never fall into the open category.
+  /// Decides who may open it (Module 59: the category below doesn't).
   sensitivity  DocumentSensitivity
+  /// Module 59: what kind of document it is (Quotes, Loss Runs…). Unset only
+  /// on documents attached before categories, until the Desk seed files them.
+  categoryId   String?        @db.ObjectId
   uploadedById String?        @db.ObjectId
   deletedAt    DateTime?
   deletedById  String?        @db.ObjectId
@@ -1408,6 +1418,28 @@ model TaskDocument {
 
   @@index([taskId])
   @@index([agencyId])
+  @@index([categoryId])
+}
+
+/// Module 59: what kind of document a file is (client D3: General, Policy,
+/// Financial, Personal, Quotes, Applications, Loss Runs, Certificates,
+/// Proposals, Underwriting, Agency Internal). Configurable, and separate from
+/// sensitivity: the category suggests a sensitivity, the uploader decides it,
+/// and only the sensitivity governs who may open the file.
+model DeskDocumentCategory {
+  id          String              @id @default(auto()) @map("_id") @db.ObjectId
+  code        String              @unique
+  name        String
+  description String?
+  /// Suggested when this category is chosen; the uploader may change it.
+  sensitivity DocumentSensitivity
+  sortOrder   Int                 @default(0)
+  isActive    Boolean             @default(true)
+  /// One of the client's eleven (seeded); its code never changes.
+  isSystem    Boolean             @default(false)
+  updatedById String?             @db.ObjectId
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
 }
 
 /// Where a new task of each type goes. One rule per type; a type with no
@@ -1802,6 +1834,33 @@ enum ChargeStepKind {
   REVIEWED
   APPROVED
   WAIVED
+}
+
+/// Module 60: the three escalation ladders. URGENT applies to urgent-priority
+/// requests; EXPIRING to requests whose policy expires soon; STANDARD to the rest.
+enum EscalationLadder {
+  STANDARD
+  URGENT
+  EXPIRING
+}
+
+/// Module 60: one step of an escalation ladder: when (business minutes from
+/// the request's due time: negative before, 0 when missed, positive after) and
+/// who is told. Recipients: ASSIGNEE (the VA working it), POD_LEADER (its
+/// pod's leaders), ACCOUNT_MANAGER (its Account Manager), or position:<CODE>
+/// (everyone holding that position who can open the request). One step per
+/// ladder may mark the request escalated.
+model DeskEscalationStep {
+  id          String           @id @default(auto()) @map("_id") @db.ObjectId
+  ladder      EscalationLadder
+  minutes     Int
+  recipients  String[]
+  escalates   Boolean          @default(false)
+  updatedById String?          @db.ObjectId
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  @@unique([ladder, minutes])
 }
 
 /// Module 58: one step in a charge's review, for the request's history.

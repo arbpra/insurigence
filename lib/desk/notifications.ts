@@ -10,8 +10,9 @@
  *    they open the conversation.
  * When no Account Manager can be reached, the Operations Managers are told instead.
  *  - Escalated by hand → the Operations Managers and the task's Account Manager (Module 41).
- *  - The escalation ladder (Module 41, lib/desk/alerts.ts): due soon and
- *    overdue → the Account Manager; long overdue → the Operations Managers.
+ *  - The escalation ladder (Modules 41 and 60, lib/desk/alerts.ts): each step
+ *    → the people it names (the VA, the Pod Leader, the Account Manager, or
+ *    holders of a position such as the COO); the COO when none can be told.
  *
  * Who is told is worked out again at sending time, through the same access
  * rules as everything else (lib/desk/access.ts): an email goes only to an
@@ -31,12 +32,14 @@
  * DESK_EMAIL_NOTIFICATIONS=off turns them off entirely (nothing sent or
  * recorded), e.g. for a test or staging copy that shares real data.
  */
-import type { DeskMessageSide, DeskNotificationEvent, PrismaClient, Task } from '@prisma/client';
+import type { DeskMessageSide, DeskNotificationEvent, EscalationLadder, PrismaClient, Task } from '@prisma/client';
 import { APP_URL } from '@/lib/email/client';
 import { sendEmail } from '@/lib/email/send';
 import { deskNotificationEmail } from '@/lib/email/templates';
 import { resolveDeskScope, taskWhere, type DeskScope } from './access';
+import { POSITION_PREFIX, type AlertKind } from './escalation-view';
 import { sideFor } from './message-view';
+import { DEFAULT_POSITIONS } from './permission-catalogue';
 import { coverRunning } from './supervision-reach';
 import { TASK_TYPE_LABELS } from './service-levels';
 
@@ -341,8 +344,6 @@ export async function notifyAuthorisationUnanswered(db: Db, task: NotifiableTask
   return sent;
 }
 
-export type AlertRung = 1 | 2 | 3;
-
 /** The task's Account Manager, else the agency's, else the Operations Managers. */
 async function accountManagers(db: Db, task: NotifiableTask, open: (scope: DeskScope) => Promise<boolean>) {
   const desk = await db.agencyDeskAssignment.findUnique({ where: { agencyId: task.agencyId }, select: { primaryAmId: true, backupAmId: true } });
@@ -350,33 +351,66 @@ async function accountManagers(db: Db, task: NotifiableTask, open: (scope: DeskS
 }
 
 /**
- * One rung of the ladder (lib/desk/alerts.ts). Due soon and overdue go to the
- * Account Manager; escalated goes to the Operations Managers, and to the
- * Account Manager too when they weren't told it was overdue. Returns how
- * many people it was sent to (0 when notifications are off). Never throws.
+ * Module 60: everyone holding a position, by its code: holders of the active
+ * position, and staff with no position whose role's default it is (as their
+ * permissions do, lib/desk/positions.ts).
  */
-export async function sendAlert(db: Db, task: NotifiableTask, rung: AlertRung, opts: { alsoAccountManager?: boolean; soonHours: number; overdueHours: number }): Promise<number> {
+async function positionHolderIds(db: Db, code: string): Promise<string[]> {
+  const held = await db.deskPositionHolder.findMany({ where: { position: { is: { code, isActive: true } } }, select: { userId: true } });
+  const role = DEFAULT_POSITIONS.find((p) => p.code === code)?.legacyRole;
+  let byRole: string[] = [];
+  if (role) {
+    const people = (await db.user.findMany({ where: { role, isActive: true }, select: { id: true } })).map((u) => u.id);
+    const placed = new Set((await db.deskPositionHolder.findMany({ where: { userId: { in: people } }, select: { userId: true } })).map((h) => h.userId));
+    byRole = people.filter((id) => !placed.has(id));
+  }
+  return [...new Set([...held.map((h) => h.userId), ...byRole])];
+}
+
+/** The people a ladder step names (lib/desk/escalation-ladder.ts), who can open the request. */
+async function ladderPeople(db: Db, task: NotifiableTask & Pick<Task, 'podId'>, recipients: string[]): Promise<Person[]> {
+  const open = canOpen(db, task.id);
+  const found: Person[] = [];
+  for (const key of recipients) {
+    if (key === 'ASSIGNEE') found.push(...await eligible(db, [task.assigneeId], '', open));
+    else if (key === 'POD_LEADER') {
+      const leads = task.podId ? await db.podMember.findMany({ where: { podId: task.podId, isLead: true }, select: { userId: true } }) : [];
+      found.push(...await eligible(db, leads.map((l) => l.userId), '', open));
+    } else if (key === 'ACCOUNT_MANAGER') found.push(...await accountManagers(db, task, open));
+    else if (key.startsWith(POSITION_PREFIX)) found.push(...await eligible(db, await positionHolderIds(db, key.slice(POSITION_PREFIX.length)), '', open));
+  }
+  const unique = [...new Map(found.map((p) => [p.id, p])).values()];
+  if (unique.length) return unique;
+  // Nobody the step names can be told: the COO and Operations Managers instead.
+  return eligible(db, [...await operationsManagerIds(db), ...await positionHolderIds(db, 'COO')], '', open);
+}
+
+/**
+ * Module 60: one step of a request's escalation ladder (lib/desk/alerts.ts),
+ * to the people it names (and those of steps it passed while the check wasn't
+ * running). Returns how many people it was sent to (0 when notifications are
+ * off). Never throws.
+ */
+export async function sendLadderAlert(
+  db: Db, task: NotifiableTask & Pick<Task, 'podId'>,
+  step: { kind: AlertKind; ladder: EscalationLadder; minutes: number; recipients: string[] },
+): Promise<number> {
   if (notificationsOff()) return 0;
   try {
-    const open = canOpen(db, task.id);
-    let people: Person[];
-    if (rung < 3) people = await accountManagers(db, task, open);
-    else {
-      people = await eligible(db, await operationsManagerIds(db), '', open);
-      if (opts.alsoAccountManager || !people.length) {
-        const seen = new Set(people.map((p) => p.id));
-        people = [...people, ...(await accountManagers(db, task, open)).filter((p) => !seen.has(p.id))];
-      }
-    }
+    const people = await ladderPeople(db, task, step.recipients);
     if (!people.length) return 0;
     const agency = await agencyName(db, task.agencyId);
-    const what = `a request for ${agency} (${TASK_TYPE_LABELS[task.type]})`;
-    const event: DeskNotificationEvent = rung === 1 ? 'TASK_DUE_SOON' : rung === 2 ? 'TASK_OVERDUE' : 'TASK_ESCALATED';
-    await deliver(db, { event, agencyId: task.agencyId, taskId: task.id }, people, () => (rung === 1
-      ? { headline: `Request #${task.reference} is due soon`, detail: `${what[0].toUpperCase()}${what.slice(1)} reaches its internal target within ${opts.soonHours} business hours and isn't done yet.`, actionUrl: staffTaskUrl(task.id), actionLabel: 'Open the request' }
-      : rung === 2
-        ? { headline: `Request #${task.reference} is overdue`, detail: `${what[0].toUpperCase()}${what.slice(1)} has passed its internal target and isn't done yet.`, actionUrl: staffTaskUrl(task.id), actionLabel: 'Open the request' }
-        : { headline: `Request #${task.reference} is escalated: overdue`, detail: `${what[0].toUpperCase()}${what.slice(1)} is more than ${opts.overdueHours} business hours past its internal target and isn't done yet, so it has been escalated to the Operations Managers.`, actionUrl: staffTaskUrl(task.id), actionLabel: 'Open the request' }));
+    const what = `${step.ladder === 'URGENT' ? 'An urgent request' : 'A request'} for ${agency} (${TASK_TYPE_LABELS[task.type]})`;
+    const expiring = step.ladder === 'EXPIRING' ? ' Its policy expires soon.' : '';
+    const hours = Math.round((Math.abs(step.minutes) / 60) * 100) / 100;
+    const event: DeskNotificationEvent = step.kind === 'due_soon' ? 'TASK_DUE_SOON' : step.kind === 'overdue' ? 'TASK_OVERDUE' : 'TASK_ESCALATED';
+    const past = step.minutes > 0 ? `is more than ${hours} business hours past its internal target` : 'has passed its internal target';
+    const content = step.kind === 'due_soon'
+      ? { headline: `Request #${task.reference} is due soon`, detail: `${what} reaches its internal target within ${hours} business hours and isn't done yet.${expiring}` }
+      : step.kind === 'overdue'
+        ? { headline: `Request #${task.reference} is overdue`, detail: `${what} ${past} and isn't done yet.${expiring}` }
+        : { headline: `Request #${task.reference} is escalated: overdue`, detail: `${what} ${past} and isn't done yet, so it has been escalated.${expiring}` };
+    await deliver(db, { event, agencyId: task.agencyId, taskId: task.id }, people, () => ({ ...content, actionUrl: staffTaskUrl(task.id), actionLabel: 'Open the request' }));
     return people.length;
   } catch (err) {
     console.error('[desk/notifications] alert failed', err);

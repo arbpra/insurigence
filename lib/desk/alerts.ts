@@ -1,19 +1,18 @@
 /**
- * The escalation ladder (Module 41, client answer Q5: "overdue alerts,
- * escalation to the AM then the Operations Manager").
+ * The escalation ladder (Module 41; configurable by position since Module 60,
+ * lib/desk/escalation-ladder.ts).
  *
- * A scheduled check climbs each open task up three rungs, measured in
- * business time against its working due date:
- *   1. Due soon — within ALERT_SOON_MINUTES business minutes: its Account Manager is told.
- *   2. Overdue — past its due time: its Account Manager is told.
- *   3. Escalated — more than ALERT_ESCALATE_MINUTES business minutes overdue:
- *      the Operations Managers are told and the task is escalated (unless a
- *      manager already escalated it).
- * Each rung is sent once per due date. When the due date moves (a manager
+ * A scheduled check climbs each open request up its ladder (standard, urgent,
+ * or approaching expiration), measured in business time against its working
+ * due date. Each step tells the people it names: the VA working it, its Pod
+ * Leader, its Account Manager, or holders of a position (Director of Virtual
+ * Operations, COO…) who can open the request. The ladder's escalating step
+ * also marks the request escalated (unless a manager already had).
+ * Each step is sent once per due date. When the due date moves (a manager
  * changes it, or a wait pushes it out) the ladder starts again for the new
  * date. Work waiting on someone else is skipped: its clock is stopped.
- * A check that finds a task several rungs up (the schedule was off for a
- * while) sends only the highest rung, telling the Account Manager too.
+ * A check that finds a request several steps up (the schedule was off for a
+ * while) sends the highest step, telling the people of the steps it missed too.
  *
  * Safe to run from several places at once: a task climbs only if nothing
  * changed it since it was read, so no alert is sent twice. Nothing runs while
@@ -23,54 +22,39 @@
  * Targets are internal (Q5): agencies see none of this. VAs see that an
  * alert went out, not to whom.
  */
-import { Prisma, type PrismaClient, type Task } from '@prisma/client';
+import { Prisma, type DeskEscalationStep, type EscalationLadder, type PrismaClient, type Task } from '@prisma/client';
 import { recordAudit } from './audit';
-import { addBusinessMinutes, businessMinutesBetween, loadBusinessCalendar, type BusinessCalendar } from './business-time';
-import { notificationsOff, sendAlert, type AlertRung } from './notifications';
+import { addBusinessMinutes, loadBusinessCalendar } from './business-time';
+import { ladderFor, loadLadders, longestLead, sentMinutes, stepsDue } from './escalation-ladder';
+import { alertKind, autoEscalationReason, type AlertKind } from './escalation-view';
+import { notificationsOff, sendLadderAlert } from './notifications';
 import { chaseUnansweredAuthorisations } from './overage-authorisation';
 import { closeEndedCovers } from './supervision';
 import { WAITING_STATUSES } from './task-statuses';
 
 type Db = PrismaClient;
 
-/** Due soon: this many business minutes or fewer left (as dueState in business-time.ts). */
-export const ALERT_SOON_MINUTES = 120;
-/** Escalated to the Operations Managers: this many business minutes overdue. */
-export const ALERT_ESCALATE_MINUTES = 240;
 /** Tasks looked at per run, most urgent first; the rest wait for the next run. */
 export const ALERT_BATCH_MAX = 500;
 export const ALERT_JOB_ID = 'alerts';
-export const AUTO_ESCALATION_REASON = `Overdue by more than ${ALERT_ESCALATE_MINUTES / 60} business hours (escalated automatically).`;
 
-export const RUNG_KEYS = { 1: 'due_soon', 2: 'overdue', 3: 'escalated' } as const;
 const TX_OPTIONS = { timeout: 20_000, maxWait: 10_000 };
 const ERROR_MAX = 300;
 
-/** The rung a task should be on now: 0 none yet, 1 due soon, 2 overdue, 3 escalate. Pure. */
-export function rungFor(now: Date, dueAt: Date, cal: BusinessCalendar): 0 | AlertRung {
-  if (now.getTime() > dueAt.getTime()) {
-    return businessMinutesBetween(dueAt, now, cal) >= ALERT_ESCALATE_MINUTES ? 3 : 2;
-  }
-  return businessMinutesBetween(now, dueAt, cal) <= ALERT_SOON_MINUTES ? 1 : 0;
-}
-
-/** The rung already sent for the task's current due date. */
-export function rungSent(task: Pick<Task, 'dueAt' | 'alertLevel' | 'alertDueAt'>): number {
-  if (!task.dueAt || !task.alertDueAt || task.alertDueAt.getTime() !== task.dueAt.getTime()) return 0;
-  return task.alertLevel ?? 0;
-}
-
 /** Equal to a value, or (for null) null or never set — MongoDB treats those apart. */
-const same = <K extends 'alertLevel' | 'alertDueAt'>(field: K, value: Task[K]): Prisma.TaskWhereInput =>
-  value === null ? { OR: [{ [field]: null }, { [field]: { isSet: false } }] } : { [field]: value };
+const same = <K extends 'alertLevel' | 'alertDueAt' | 'alertMinutes'>(field: K, value: Task[K]): Prisma.TaskWhereInput =>
+  value === null || value === undefined ? { OR: [{ [field]: null }, { [field]: { isSet: false } }] } : { [field]: value };
 
 export interface AlertRunResult {
   ran: boolean;
   /** Why it didn't run. */
   reason?: string;
   checked: number;
+  /** Requests that reached a step before their due time. */
   dueSoon: number;
+  /** …a step after it, before the ladder's escalating step. */
   overdue: number;
+  /** …the escalating step or a later one. */
   escalated: number;
   /** Of those escalated, how many this check escalated (the rest a manager already had). */
   autoEscalated: number;
@@ -82,39 +66,40 @@ export interface AlertRunResult {
   authorisationsChased?: number;
 }
 
-/** Climbs one task to `rung`, if nothing changed it meanwhile. Returns false if it had changed. */
-async function climb(db: Db, task: Task, rung: AlertRung, now: Date): Promise<{ claimed: boolean; autoEscalated: boolean; eventId?: string }> {
-  const autoEscalate = rung === 3 && !task.escalated;
+/** Climbs one task to `step`, if nothing changed it meanwhile. Returns false if it had changed. */
+async function climb(db: Db, task: Task, ladder: EscalationLadder, step: DeskEscalationStep, kind: AlertKind, escalate: DeskEscalationStep | null, now: Date): Promise<{ claimed: boolean; autoEscalated: boolean; eventId?: string }> {
+  const autoEscalate = !!escalate && !task.escalated;
+  const reason = escalate ? autoEscalationReason(escalate.minutes) : '';
   try {
     return await db.$transaction(async (tx) => {
       const { count } = await tx.task.updateMany({
         where: {
           AND: [
             { id: task.id, status: task.status, dueAt: task.dueAt, escalated: task.escalated },
-            same('alertLevel', task.alertLevel), same('alertDueAt', task.alertDueAt),
+            same('alertLevel', task.alertLevel), same('alertDueAt', task.alertDueAt), same('alertMinutes', task.alertMinutes),
           ],
         },
         data: {
-          alertLevel: rung, alertDueAt: task.dueAt,
-          ...(autoEscalate ? { escalated: true, escalatedAt: now, escalationReason: AUTO_ESCALATION_REASON } : {}),
+          alertLadder: ladder, alertMinutes: step.minutes, alertDueAt: task.dueAt,
+          ...(autoEscalate ? { escalated: true, escalatedAt: now, escalationReason: reason } : {}),
         },
       });
       if (count !== 1) return { claimed: false, autoEscalated: false };
       const event = await tx.taskEvent.create({
-        data: { taskId: task.id, agencyId: task.agencyId, actorId: null, kind: 'ALERTED', metadata: { automatic: RUNG_KEYS[rung] } },
+        data: { taskId: task.id, agencyId: task.agencyId, actorId: null, kind: 'ALERTED', metadata: { automatic: kind, ladder, minutes: step.minutes } },
         select: { id: true },
       });
       await recordAudit(tx, {
         actor: null, action: 'task.alerted', entityType: 'Task', entityId: task.id, agencyId: task.agencyId,
-        metadata: { reference: task.reference, rung: RUNG_KEYS[rung] },
+        metadata: { reference: task.reference, rung: kind, ladder, minutes: step.minutes },
       });
       if (autoEscalate) {
         await tx.taskEvent.create({
-          data: { taskId: task.id, agencyId: task.agencyId, actorId: null, kind: 'ESCALATED', metadata: { automatic: 'overdue', reason: AUTO_ESCALATION_REASON } },
+          data: { taskId: task.id, agencyId: task.agencyId, actorId: null, kind: 'ESCALATED', metadata: { automatic: 'overdue', reason } },
         });
         await recordAudit(tx, {
           actor: null, action: 'task.escalated', entityType: 'Task', entityId: task.id, agencyId: task.agencyId,
-          metadata: { reference: task.reference, escalated: true, automatic: 'overdue' },
+          metadata: { reference: task.reference, escalated: true, automatic: 'overdue', ladder },
         });
       }
       return { claimed: true, autoEscalated: autoEscalate, eventId: event.id };
@@ -157,8 +142,9 @@ export async function runAlertCheck(
   let firstError: string | null = null;
   try {
     const cal = await loadBusinessCalendar(db);
-    // Anything due before this instant has at most ALERT_SOON_MINUTES business minutes left.
-    const horizon = addBusinessMinutes(now, ALERT_SOON_MINUTES + 1, cal);
+    const ladders = await loadLadders(db);
+    // Anything due after this instant is further away than any ladder's first step.
+    const horizon = addBusinessMinutes(now, longestLead(ladders) + 1, cal);
     const tasks = await db.task.findMany({
       where: {
         status: { notIn: ['COMPLETED', 'CANCELLED', ...WAITING_STATUSES] },
@@ -166,26 +152,30 @@ export async function runAlertCheck(
         OR: [{ slaPausedAt: null }, { slaPausedAt: { isSet: false } }],
         ...(opts.agencyIds ? { agencyId: { in: opts.agencyIds } } : {}),
       },
+      include: { policy: { select: { expirationDate: true } } },
       orderBy: { dueAt: 'asc' },
       take: ALERT_BATCH_MAX,
     });
     result.checked = tasks.length;
-    for (const task of tasks) {
-      const rung = rungFor(now, task.dueAt!, cal);
-      const sent = rungSent(task);
-      if (rung === 0 || rung <= sent) continue;
+    for (const { policy, ...task } of tasks) {
+      const ladder = ladderFor(task, policy?.expirationDate, now);
+      const steps = ladders[ladder];
+      const due = stepsDue(steps, sentMinutes(task), now, task.dueAt!, cal);
+      if (!due.length) continue;
+      const step = due[due.length - 1];
+      const escalating = steps.find((s) => s.escalates) ?? null;
+      const kind = alertKind(step.minutes, escalating?.minutes ?? null);
       try {
-        const { claimed, autoEscalated, eventId } = await climb(db, task, rung, now);
+        const reachedEscalation = escalating && step.minutes >= escalating.minutes ? escalating : null;
+        const { claimed, autoEscalated, eventId } = await climb(db, task, ladder, step, kind, reachedEscalation, now);
         if (!claimed) continue;
-        if (rung === 1) result.dueSoon += 1;
-        else if (rung === 2) result.overdue += 1;
+        if (kind === 'due_soon') result.dueSoon += 1;
+        else if (kind === 'overdue') result.overdue += 1;
         else result.escalated += 1;
         if (autoEscalated) result.autoEscalated += 1;
-        const n = await sendAlert(db, task, rung, {
-          alsoAccountManager: sent < 2, soonHours: ALERT_SOON_MINUTES / 60, overdueHours: ALERT_ESCALATE_MINUTES / 60,
-        });
+        const n = await sendLadderAlert(db, task, { kind, ladder, minutes: step.minutes, recipients: [...new Set(due.flatMap((s) => s.recipients))] });
         result.emails += n;
-        await db.taskEvent.update({ where: { id: eventId }, data: { metadata: { automatic: RUNG_KEYS[rung], sentTo: n } } });
+        await db.taskEvent.update({ where: { id: eventId }, data: { metadata: { automatic: kind, ladder, minutes: step.minutes, sentTo: n } } });
       } catch (err) {
         result.failed += 1;
         firstError ??= err instanceof Error ? err.message : String(err);

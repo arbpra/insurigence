@@ -29,7 +29,7 @@ interface Overview {
   policies: PolicyRow[];
   assignments?: { userId: string; name: string; role: 'PRODUCER' | 'SERVICE'; isActive: boolean }[];
   requests: { total: number; rows: { id: string; reference: number; typeLabel: string; title: string; statusLabel: string; needsAttention: boolean; createdAt: string }[] };
-  documents: { total: number; rows: { id: string; fileName: string; fileSize: number; categoryLabel: string; addedAt: string; requestReference: number }[] };
+  documents: { total: number; rows: { id: string; fileName: string; fileSize: number; categoryLabel: string; sensitivityLabel: string; addedAt: string; requestReference: number }[] };
   can: { edit: boolean; manage: boolean };
   /** Module 53: Desk staff only. */
   classification?: AccountClassificationView | null;
@@ -225,7 +225,7 @@ export function AccountDetail({ accountId, justCreated }: { accountId: string; j
                       {/* PDFs and images open in a new tab; other files download. Each open is logged. */}
                       <a href={`/api/desk/documents/${d.id}?view=1`} target="_blank" rel="noopener noreferrer" className="underline hover:no-underline" data-testid={`desk-detail-document-open-${d.id}`}>{d.fileName}</a>{' '}
                       <span className="text-xs text-slate-500 whitespace-nowrap">{fileSizeLabel(d.fileSize)}</span></td>
-                    <td className="py-2 pr-4 text-slate-600 whitespace-nowrap">{d.categoryLabel}</td>
+                    <td className="py-2 pr-4 text-slate-600 whitespace-nowrap">{d.categoryLabel}{d.sensitivityLabel !== d.categoryLabel && <span className="block text-xs text-slate-500">{d.sensitivityLabel}</span>}</td>
                     <td className="py-2 pr-4 text-slate-600 whitespace-nowrap">#{d.requestReference}</td>
                     <td className="py-2 text-slate-600 whitespace-nowrap">{localDayLabel(d.addedAt)}</td>
                   </tr>

@@ -2,16 +2,16 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import type { ChargePricing, DocumentSensitivity, OverageAuthStatus, TaskComplexity, TaskPriority } from '@prisma/client';
+import type { ChargePricing, OverageAuthStatus, TaskComplexity, TaskPriority } from '@prisma/client';
 import { estimateLabel, OVERAGE_NOTE_MAX } from '@/lib/desk/overage-view';
 import { COMPLEXITY_LABELS, PRIORITY_LABELS } from '@/lib/desk/service-levels';
-import { SENSITIVITY_LABELS } from '@/lib/desk/need-to-know';
-import { CATEGORY_HINTS, DOCUMENT_ACCEPT, DOCUMENT_KINDS_TEXT, formatBytes, precheckDocument } from '@/lib/desk/document-files';
+import { DOCUMENT_ACCEPT, DOCUMENT_KINDS_TEXT, formatBytes, precheckDocument } from '@/lib/desk/document-files';
+import { DocumentClassifier, UNCLASSIFIED, appendClassification, classified, useDocumentCategories, type Classification } from '@/components/desk/documents/DocumentClassifier';
 import type { AgencyStatus } from '@/lib/desk/task-statuses';
 import { AGENCY_NOTE_MAX, AGENCY_STATUS_BADGE, agencyEventTitle, type AgencyEvent } from '@/lib/desk/tracker-view';
 import { ApiError, api } from '@/components/desk/accounts/account-api';
 
-interface Doc { id: string; fileName: string; fileSize: number; sensitivityLabel: string; addedBy: string; createdAt: string; viewable: boolean; canRemove: boolean }
+interface Doc { id: string; fileName: string; fileSize: number; sensitivityLabel: string; categoryLabel: string; addedBy: string; createdAt: string; viewable: boolean; canRemove: boolean }
 interface Detail {
   id: string; reference: number; typeLabel: string; title: string; description: string | null;
   priority: TaskPriority; complexity: TaskComplexity; rush: boolean; status: AgencyStatus; statusLabel: string;
@@ -35,7 +35,6 @@ const BUTTON = 'px-3 py-1.5 text-sm rounded-lg font-medium disabled:opacity-50';
 const PRIMARY = `${BUTTON} text-white`;
 const SECONDARY = `${BUTTON} border border-slate-300 bg-white text-slate-700`;
 const H2 = 'text-base font-semibold text-slate-900 mb-3';
-const CATEGORIES = Object.keys(SENSITIVITY_LABELS) as DocumentSensitivity[];
 
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '—');
 const day = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString(undefined, { dateStyle: 'medium' }) : null);
@@ -55,7 +54,8 @@ export function AgencyRequest({ taskId }: { taskId: string }) {
   const [note, setNote] = useState('');
   const [cancelling, setCancelling] = useState<string | null>(null);
   const [authNote, setAuthNote] = useState('');
-  const [upload, setUpload] = useState<{ file: File | null; sensitivity: DocumentSensitivity | '' }>({ file: null, sensitivity: '' });
+  const [upload, setUpload] = useState<{ file: File | null; kind: Classification }>({ file: null, kind: UNCLASSIFIED });
+  const docCategories = useDocumentCategories();
   const fileInput = useRef<HTMLInputElement>(null);
 
   const load = useCallback(async () => {
@@ -117,11 +117,11 @@ export function AgencyRequest({ taskId }: { taskId: string }) {
   const uploadProblem = useMemo(() => (upload.file ? precheckDocument(upload.file.name, upload.file.size) : null), [upload.file]);
 
   async function sendFile() {
-    if (!upload.file || !upload.sensitivity || uploadProblem) return;
+    if (!upload.file || !classified(upload.kind) || uploadProblem) return;
     const name = upload.file.name;
     const form = new FormData();
     form.append('file', upload.file);
-    form.append('sensitivity', upload.sensitivity);
+    appendClassification(form, upload.kind);
     const ok = await act(async () => {
       const res = await fetch(`/api/desk/tasks/${taskId}/documents`, { method: 'POST', body: form });
       const body = await res.json().catch(() => ({}));
@@ -129,7 +129,7 @@ export function AgencyRequest({ taskId }: { taskId: string }) {
       return `${name} attached. Your Desk team can see it.`;
     });
     if (ok) {
-      setUpload({ file: null, sensitivity: '' });
+      setUpload({ file: null, kind: UNCLASSIFIED });
       if (fileInput.current) fileInput.current.value = '';
     }
   }
@@ -322,7 +322,7 @@ export function AgencyRequest({ taskId }: { taskId: string }) {
               {task.documents.map((d) => (
                 <li key={d.id} className="border border-slate-200 rounded-lg p-3 text-sm min-w-0" data-testid="desk-request-document">
                   <a href={`/api/desk/documents/${d.id}${d.viewable ? '?view=1' : ''}`} target="_blank" rel="noopener noreferrer" className="font-medium underline break-all" style={{ color: ACCENT }} data-testid="desk-request-document-open">{d.fileName}</a>
-                  <p className="text-slate-500 mt-0.5">{d.sensitivityLabel} · {formatBytes(d.fileSize)}</p>
+                  <p className="text-slate-500 mt-0.5">{d.categoryLabel}{d.categoryLabel !== d.sensitivityLabel ? ` · ${d.sensitivityLabel}` : ''} · {formatBytes(d.fileSize)}</p>
                   <p className="text-slate-500">{d.addedBy} · {when(d.createdAt)}</p>
                   <div className="flex gap-3 mt-1">
                     {d.viewable && <a href={`/api/desk/documents/${d.id}`} className="text-slate-700 underline" data-testid="desk-request-document-download">Download</a>}
@@ -336,12 +336,9 @@ export function AgencyRequest({ taskId }: { taskId: string }) {
                 <input ref={fileInput} type="file" accept={DOCUMENT_ACCEPT} aria-label="File" className="text-sm min-w-0"
                   onChange={(e) => setUpload({ ...upload, file: e.target.files?.[0] ?? null })} data-testid="desk-request-upload-file" />
                 {uploadProblem && <p className="text-sm text-red-600" data-testid="desk-request-upload-problem">{uploadProblem}</p>}
-                <select aria-label="Category" className={INPUT} value={upload.sensitivity} onChange={(e) => setUpload({ ...upload, sensitivity: e.target.value as DocumentSensitivity })} data-testid="desk-request-upload-category">
-                  <option value="">What kind of document is it?</option>
-                  {CATEGORIES.map((c) => <option key={c} value={c}>{SENSITIVITY_LABELS[c]}</option>)}
-                </select>
-                {upload.sensitivity && <p className="text-xs text-slate-500">{CATEGORY_HINTS[upload.sensitivity]}</p>}
-                <button type="button" className={PRIMARY} style={{ backgroundColor: ACCENT }} disabled={busy || !upload.file || !upload.sensitivity || !!uploadProblem} onClick={() => void sendFile()} data-testid="desk-request-upload-send">Attach</button>
+                <DocumentClassifier value={upload.kind} onChange={(kind) => setUpload({ ...upload, kind })} categories={docCategories.categories} error={docCategories.error}
+                  inputClass={INPUT} testId="desk-request-upload" />
+                <button type="button" className={PRIMARY} style={{ backgroundColor: ACCENT }} disabled={busy || !upload.file || !classified(upload.kind) || !!uploadProblem} onClick={() => void sendFile()} data-testid="desk-request-upload-send">Attach</button>
                 <p className="text-xs text-slate-500">{DOCUMENT_KINDS_TEXT}, up to 9 MB.</p>
               </div>
             )}

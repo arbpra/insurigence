@@ -138,6 +138,8 @@ export const DESK_NAV: Record<DeskArea, readonly DeskNavItem[]> = {
     { label: 'Routing & targets', href: '/super-admin/desk/routing', icon: 'route', module: 18, summary: 'Where each request type goes and its service-level targets.', permissions: ['settings.operations'] },
     { label: 'Business calendar', href: '/super-admin/desk/calendar', icon: 'calendar', module: 19, summary: 'Business hours, time zone and holidays.', permissions: ['settings.operations'] },
     { label: 'Follow-up rules', href: '/super-admin/desk/follow-ups', icon: 'repeat', module: 39, summary: 'Follow-up work created automatically when a request is completed.', permissions: ['settings.operations'] },
+    { label: 'Escalation ladder', href: '/super-admin/desk/escalations', icon: 'gauge', module: 60, summary: 'Who is told, and when, as a request nears and passes its due time: standard, urgent and expiring.', permissions: ['settings.operations'] },
+    { label: 'Document categories', href: '/super-admin/desk/document-categories', icon: 'layers', module: 59, summary: 'The kinds of document files are filed under, and the sensitivity each suggests.', permissions: ['documents.grant'] },
     { label: 'Plans', href: '/super-admin/desk/plans', icon: 'receipt', module: 54, summary: 'Plans, monthly prices, allowances, remarketing credits, the implementation fee and overage prices.', permissions: ['plans.manage', 'billing.prices'] },
   ],
 };

@@ -200,7 +200,7 @@ const ctx = (id: string) => ({ params: Promise.resolve({ id }) });
 
     console.log('Refused when attaching');
     const stored = store.files.size;
-    ok('no category: 400', (await refusal(() => add(sAdmin, task.id, { sensitivity: undefined })))?.code === 'NO_SENSITIVITY');
+    ok('no category: 400', (await refusal(() => add(sAdmin, task.id, { sensitivity: undefined })))?.code === 'NO_CATEGORY');
     ok('an unknown category: 400', (await refusal(() => add(sAdmin, task.id, { sensitivity: 'SECRET' })))?.code === 'NO_SENSITIVITY');
     ok('a file that isn\'t what it says: 400', (await refusal(() => add(sAdmin, task.id, { fileName: 'quote.pdf', bytes: EXE })))?.code === 'CONTENT');
     ok('a type not allowed: 400', (await refusal(() => add(sAdmin, task.id, { fileName: 'a.html', bytes: TEXT })))?.code === 'TYPE');
@@ -345,7 +345,8 @@ const ctx = (id: string) => ({ params: Promise.resolve({ id }) });
     console.log('The screens');
     const screen = read('app/components/desk/requests/RequestForm.tsx');
     ok('the form offers the allowed files only', screen.includes('accept={DOCUMENT_ACCEPT}'));
-    ok('each file needs a category, with none chosen to start', screen.includes("sensitivity: '' as const") && screen.includes('Choose a category…') && screen.includes('Choose what kind of document'));
+    ok('each file needs a category, with none chosen to start', screen.includes('kind: UNCLASSIFIED') && screen.includes('Choose what kind of document')
+      && read('app/components/desk/documents/DocumentClassifier.tsx').includes('Choose a category…'));
     ok('files go after the request exists, one at a time', screen.indexOf("api<Sent>('/api/desk/tasks'") < screen.indexOf('await attach(created.id, a)'));
     ok('and failures are listed, with the request still sent', screen.includes('The request was sent, but these files weren'));
     ok('the account page opens files through the checked route', read('app/components/desk/accounts/AccountDetail.tsx').includes('/api/desk/documents/${d.id}?view=1'));

@@ -12,6 +12,7 @@
 import 'dotenv/config';
 import { prisma } from '../lib/prisma';
 import { ensureDeskDefaults } from '../lib/desk/defaults';
+import { fileUncategorisedDocuments } from '../lib/desk/document-categories';
 import { describeTarget } from '../lib/desk/service-levels';
 import { backfillTaskLists } from '../lib/desk/integrity';
 import { ensureDefaultPositions } from '../lib/desk/positions';
@@ -21,7 +22,7 @@ import { applyClientPrices } from '../lib/desk/price-admin';
 const list = (xs: string[]) => (xs.length ? xs.join(', ') : 'none (already present)');
 
 (async () => {
-  const { pods, routing, followUps, plans, serviceLevels, calendar, holidays } = await ensureDeskDefaults(prisma);
+  const { pods, routing, followUps, plans, serviceLevels, calendar, holidays, documentCategories, escalationLadders } = await ensureDeskDefaults(prisma);
   console.log(`Pods created:            ${list(pods)}`);
   console.log(`Routing rules created:   ${list(routing)}`);
   console.log(`Follow-up rules created: ${list(followUps)}`);
@@ -29,6 +30,9 @@ const list = (xs: string[]) => (xs.length ? xs.join(', ') : 'none (already prese
   console.log(`Service levels created:  ${list(serviceLevels)}`);
   console.log(`Calendar created:        ${calendar ? 'yes' : 'no (already present)'}`);
   console.log(`Holidays created:        ${holidays}`);
+  console.log(`Document categories:     ${list(documentCategories)}`);
+  console.log(`Documents categorised:   ${await fileUncategorisedDocuments(prisma)}`);
+  console.log(`Escalation ladders:      ${list(escalationLadders)}`);
   console.log(`Plan figures entered:    ${list(await applyPlanFigures(prisma))}`);
   console.log(`Overage prices entered:  ${list(await applyClientPrices(prisma))}`);
   const positions = await ensureDefaultPositions(prisma);

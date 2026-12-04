@@ -23,6 +23,7 @@ import { recordAudit, type AuditAction } from './audit';
 import { accountClassification } from './classification';
 import { insuredNameKey } from './insureds';
 import { literal } from './literal-match';
+import { categoryNames } from './document-categories';
 import { SENSITIVITY_LABELS } from './need-to-know';
 import { MAX_PREMIUM_CENTS, NO_POLICY_DETAILS, POLICY_TEXT } from './policy-form';
 import { looksLikeCredential } from './profile';
@@ -327,11 +328,12 @@ export async function getInsuredOverview(db: Db, scope: DeskScope, insuredId: st
     db.task.count({ where: tasks }),
     db.taskDocument.findMany({
       where: docs, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: OVERVIEW_LIMIT,
-      select: { id: true, fileName: true, fileSize: true, sensitivity: true, createdAt: true, task: { select: { reference: true } } },
+      select: { id: true, fileName: true, fileSize: true, sensitivity: true, categoryId: true, createdAt: true, task: { select: { reference: true } } },
     }),
     db.taskDocument.count({ where: docs }),
   ]);
   await audit(db, scope, ctx, 'insured.viewed', 'InsuredAccount', account.id, account.agencyId, { view: 'overview', requestsListed: taskRows.length, documentIds: docRows.map((d) => d.id) });
+  const categories = await categoryNames(db, docRows.map((d) => d.categoryId));
   return {
     ...account,
     requests: {
@@ -345,7 +347,9 @@ export async function getInsuredOverview(db: Db, scope: DeskScope, insuredId: st
     documents: {
       total: docTotal,
       rows: docRows.map((d) => ({
-        id: d.id, fileName: d.fileName, fileSize: d.fileSize, categoryLabel: SENSITIVITY_LABELS[d.sensitivity],
+        id: d.id, fileName: d.fileName, fileSize: d.fileSize, sensitivityLabel: SENSITIVITY_LABELS[d.sensitivity],
+        // Module 59: the document's category; files from before categories show their sensitivity's name.
+        categoryLabel: (d.categoryId ? categories.get(d.categoryId) : null) ?? SENSITIVITY_LABELS[d.sensitivity],
         addedAt: d.createdAt.toISOString(), requestReference: d.task.reference,
       })),
     },

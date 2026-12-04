@@ -2962,6 +2962,80 @@ Module 1–44 suites re-run: all 43 earlier Desk suites passed (3,688 checks; 3,
 - Full regression: **58 suites, 4,810 checks, all passing**, `tsc` clean.
 - **Tests now run on a local test database** (MongoDB 8.0, the version Atlas runs, on the developer's machine), not the live one: a suite takes under a minute instead of about nine, and tests never write to production. The local database has the schema, both seeds and the live price list.
 
+**Module 59 — Document categories (✅ complete, 4 Dec 2026)**
+
+**Built:**
+
+- **What kind of document a file is, separate from how sensitive it is** (client D3). The client's eleven categories are seeded: General, Policy, Financial, Personal, Quotes, Applications, Loss Runs, Certificates, Proposals, Underwriting, Agency Internal. Each says what goes in it and **suggests** a sensitivity.
+- **Sensitivity stays the access control.** Whoever attaches a file chooses its category; its sensitivity is filled in from the category and can be changed. Who can open the file still depends on its sensitivity alone, so Financial and Personal stay closed to those without the permission, whatever the category. Staff can't attach a file at a sensitivity they couldn't open themselves, as before.
+- **Every file needs a category** (no default). The three places files are attached (a new request, the agency's request page, the internal workspace) use one picker. An older form that sends only a sensitivity still works: the file goes under the category of the same name.
+- **Existing documents are filed** by the Desk seed, from their sensitivity: General → General, Policy documents → Policy, Financial → Financial, Personal information → Personal. Their sensitivity doesn't change. Until the seed runs, a file shows its sensitivity's name.
+- **Shown** on the request's file list (category, then the sensitivity when it differs), on the agency's request page and on the account page. The request's history and the audit log record the category.
+- **Desk Admin → Document categories** (`documents.grant`, the COO by default; not the Director of Virtual Operations): rename, describe, reorder, change the suggested sensitivity, add (up to 40), switch off. A switched-off category isn't offered for new files; files in it keep it. At least one stays on. Renaming a category or changing its suggestion never changes a file already attached. Every change is audited, before and after.
+
+**Design decisions and their consequences:**
+
+- **The suggested sensitivities of the seven new categories are proposals:** Quotes, Applications, Loss Runs, Proposals and Underwriting suggest Policy documents; Certificates and Agency Internal suggest General. An administrator changes them on the screen. Applications and Underwriting often carry personal or financial details; the person attaching should raise the sensitivity when they do.
+- **A category is never removed**, only switched off, so every file keeps a name.
+- **The seed brings back one of the eleven only if it is missing,** never one that was switched off.
+
+**Not done or limited:**
+
+- **A file's category can't be changed after it is attached** (nor its sensitivity, as before). Remove and attach it again.
+- **No filtering or searching by category** yet.
+- The screens were not seen in a browser.
+
+**Verified:**
+
+- `tsc --noEmit` exit 0. **Database change:** one new collection (the categories) and one field on documents. `db:push` adds them. **`db:seed:desk` creates the eleven and files the existing documents** (see the deploy note in the handover).
+- **81 tests passed** (`script/verify-desk-document-categories.ts`, local test database only): the eleven and their suggestions; seeded once, a switched-off one staying off, a missing one brought back; filing old documents by sensitivity, and only once; what an upload needs (a category; the suggestion or a chosen sensitivity; an older form's sensitivity alone; refusals for no, an unknown or a switched-off category and an unknown sensitivity); a VA refused a financial category's suggestion; access by sensitivity alone; the category on the request, for the agency and on the account; the administration (who may, every check, names alike in case and spacing, no change writes nothing, rename and new suggestion leave files alone, switching off and on, the last one on, the limit of 40, the audit); the routes; the screens and the menu; and the categories put back as they were.
+- Earlier suites updated: the permission suite finds 80 Desk routes and checks agency pages never show the new alert fields; navigation and access-by-position count the two new setup pages; the documents and workspace suites check the new picker.
+
+**Module 60 — Configurable escalation ladder (✅ complete, 4 Dec 2026)**
+
+**Built:**
+
+- **Three ladders, each a list of steps** in business hours from a request's internal due time (client: "2 business hours before: assigned VA. Missed: VA and Pod Leader. 4 business hours over: Pod Leader and AM. 1 business day over: Director of Virtual Operations and AM. 2 business days over: Operations Manager. Separate rules for urgent requests and approaching expirations"):
+  - **Standard**, as the client set it, with the COO as the Operations Manager;
+  - **Urgent requests** (Urgent priority): the same people, sooner;
+  - **Approaching expirations** (the request's policy expires within 30 days, or has expired): the Account Manager told 4 business hours before, escalated sooner.
+
+  | Standard | Urgent (proposal) | Expiring (proposal) |
+  |---|---|---|
+  | 2 h before: VA | 1 h before: VA, Pod Leader | 4 h before: VA, AM |
+  | Missed: VA, Pod Leader | Missed: VA, Pod Leader, AM | Missed: VA, Pod Leader, AM |
+  | 4 h over: Pod Leader, AM — **escalates** | 1 h over: Pod Leader, AM — **escalates** | 2 h over: Pod Leader, AM — **escalates** |
+  | 1 day over: Director of Virtual Operations, AM | 4 h over: Director of Virtual Operations, AM | 1 day over: Director of Virtual Operations, AM |
+  | 2 days over: COO | 1 day over: COO | 2 days over: COO |
+
+- **Who a step tells:** by relation to the request (the VA working it, its pod's leaders, its Account Manager, or the agency's when the request has none), or **by position** (everyone holding it, including staff with no position whose role's default it is). Only people who can open the request are told, and anyone covering for them (Module 50). When nobody a step names can be told, the COO and Operations Managers are, so no alert goes nowhere.
+- **One step per ladder escalates** the request, as the fourth step did before; never over a manager's escalation, and only at or after the due time.
+- **Each step is sent once per due date;** a new due date starts the ladder again. A check that finds a request several steps up (the schedule was off) sends the step it has reached and tells the people of the steps it passed too. Alerts sent before this module count: a request that had its "escalated" alert gets the 1-day step next, not the earlier ones again.
+- **Desk Admin → Escalation ladder** (`settings.operations`: the COO and the Director of Virtual Operations): add, edit and remove steps on each ladder (up to 10, from 40 business hours before to 160 after), choose who each tells, and which escalates. An urgent or expiring ladder with no steps follows the standard one; the standard ladder keeps at least one. A switched-off position can stay on a step it is already on, not be added. Changes apply from the next check. Every change is audited, before and after.
+- **The emails** say whether the request is urgent and whether its policy expires soon, and how far past its target it is, still without its title, details or due date. The request's history names the ladder (when not standard) and the step.
+
+**Design decisions and their consequences:**
+
+- **The urgent and expiring ladders, and the 30-day window, are proposals** to confirm. The standard ladder is the client's.
+- **Urgent comes before expiring:** an urgent request whose policy expires soon is on the urgent ladder.
+- **The ladders are seeded once.** After that they belong to the administrators: a removed step never comes back.
+- **The VA is now emailed** (the client's ladder); before, only the Account Manager and the Operations Managers were.
+
+**Not done or limited:**
+
+- **On the first check after deploying,** requests already well past their due time climb to their step on the new ladder and **email the Director of Virtual Operations and the COO**: about the demo's overdue requests too, until it is removed.
+- **No ladder per agency or per request type.**
+- **Changing a step doesn't resend:** a request already past a step stays past it.
+- The screens were not seen in a browser.
+
+**Verified:**
+
+- `tsc --noEmit` exit 0. **Database change:** one new collection (the steps) and two fields on requests. `db:push` adds them. **`db:seed:desk` fills the three ladders once.**
+- **54 tests passed** (`script/verify-desk-escalation-ladder.ts`, local test database only): the ladders as delivered; seeded once, a removed ladder staying empty, only empty ladders filled; an empty ladder following the standard one; who may change them; every check on a step; one escalating step per ladder, both changes audited; switched-off positions; removing steps and the standard ladder's last; the limit of 10; a change reaching the next check; the routes; the screens and the menu; and the ladders put back as they were.
+- **The alerts suite was rewritten for the ladders: 105 tests passed** (`script/verify-desk-alerts.ts`): when each step is reached in business time and its edges; which steps a check sends; the step sent per due date and alerts from before this module; which ladder; who each step tells (the VA, the Pod Leader, the Account Manager or the agency's, the Director, the COO, the Operations Managers when nobody can open it); the urgent and expiring ladders end to end; escalation and a manager's kept; the history, audit and emails; a new due date; two checks at once, a stale read, a failed write, a failed send, switched off; the run record, manual escalation and the scheduler route.
+- **Fault check** (both modules): 55 deliberate faults across the two modules, the check, the emails, the history and the screens, **all 55 caught**. One was missed at first: removing the check for two steps at the same time on a ladder still refused the duplicate (the database's unique key does too) but with "Someone else just changed this"; the test now checks the message.
+- Full regression: **60 suites, 4,975 checks, all passing**, `tsc` clean, on the local test database.
+
 ### Phase 3 — Task System Core (17 h)
 
 | # | Module | Hours | Change | Status |
@@ -3019,8 +3093,8 @@ From the client's feedback and answers of 24 November 2026 (Section 11). One par
 | 56 | Remarketing credit ledger: monthly issue, 90-day expiry, oldest first, maximum balance per plan with agency overrides; reserved when work begins, used on completion, released on cancellation; issued / available / reserved / used / expired / adjusted | 6.0 | 🆕 D1 | ✅ Done |
 | 57 | Agency overage authorisation: agency settings (authorise standard overages automatically, require approval before billable work begins, monthly and per-request limits, which agency users may authorise); the request waits for authorisation when required | 6.0 | 🆕 D1 | ✅ Done |
 | 58 | Internal charge approval: usage counts on completion, the charge stays pending; VA flags, Pod Leader verifies, AM reviews, Senior AM / Director / COO approve, adjust or waive within configurable limits per agency per month; approved charges become eligible for invoicing (invoicing itself stays out of scope, Q6); audited | 6.0 | 🆕 D1 | ✅ Done |
-| 59 | Document categories separate from sensitivity: 11 configurable categories; sensitivity stays the access control; existing documents migrated | 4.0 | ✏️ D3 | ⬜ To do |
-| 60 | Configurable escalation ladder by position (VA → Pod Leader → AM → Director of Virtual Operations → COO), separate rules for urgent requests and approaching expirations | 5.0 | ✏️ Alerts | ⬜ To do |
+| 59 | Document categories separate from sensitivity: 11 configurable categories; sensitivity stays the access control; existing documents migrated | 4.0 | ✏️ D3 | ✅ Done |
+| 60 | Configurable escalation ladder by position (VA → Pod Leader → AM → Director of Virtual Operations → COO), separate rules for urgent requests and approaching expirations | 5.0 | ✏️ Alerts | ✅ Done |
 | 61 | Notifications for Desk staff and agency users: in-app list with unread count, role-specific events, financial notices only to authorised agency users, nothing internal shown to agencies; email / in-app preferences with mandatory notices for critical deadlines, security events and approvals | 7.0 | 🆕 Alerts | ⬜ To do |
 | 62 | Targets: the client's 17 internal targets entered; recurring loss-run follow-up every 3 business days; total elapsed time and the policy expiration shown beside waiting statuses | 3.5 | ✏️ D5 | ⬜ To do |
 | 63 | Automatic renewal work from policy expirations: outreach 120 days before, remarketing preparation 45–60 days before | 4.0 | 🆕 D5 | ⬜ To do |

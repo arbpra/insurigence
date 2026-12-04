@@ -252,7 +252,7 @@ const status = async (fn: () => Promise<unknown>) => {
     ok('Desk setup opens for the Directors, not for an AM or a VA', gateArea('ADMIN', dvo.role, sDvo).ok && gateArea('ADMIN', dao.role, sDao).ok && !gateArea('ADMIN', am.role, sAm).ok && !gateArea('ADMIN', va.role, sVa).ok);
     ok('the Directors get links between Desk Operations and Desk setup; a VA doesn\'t', otherAreaLinks('OPS', navAccess(sDvo)).some((l) => l.href === '/super-admin/desk') && !otherAreaLinks('OPS', navAccess(sVa)).length);
     ok('a page is refused if the position doesn\'t allow it', !itemAllowed('/super-admin/desk/agencies', navAccess(sDvo)) && itemAllowed('/super-admin/desk/agencies', navAccess(sDao)));
-    ok('a bare role still reads as its default position (Operations Manager → COO)', navFor('ADMIN', 'DESK_ADMIN').length === 8 && navFor('OPS', 'DESK_VA').map((i) => i.label).join() === 'Overview,Pod queue,My tasks');
+    ok('a bare role still reads as its default position (Operations Manager → COO)', navFor('ADMIN', 'DESK_ADMIN').length === 10 && navFor('OPS', 'DESK_VA').map((i) => i.label).join() === 'Overview,Pod queue,My tasks');
 
     section('Plan, price and allowances (pricing decisions)');
     const plan = await prisma.deskPlan.create({ data: { code: `${TAG}-PLAN`, name: `${TAG} Plan`, monthlyPriceCents: BigInt(123_400), sortOrder: 990, isActive: false } as Prisma.DeskPlanUncheckedCreateInput });

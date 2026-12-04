@@ -2,13 +2,13 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import type { DocumentSensitivity, TaskType } from '@prisma/client';
+import type { TaskType } from '@prisma/client';
 import {
   AGENCY_REQUEST_TYPES, COMPLEXITY_HINTS, REQUEST_DETAILS_MAX, REQUEST_TITLE_MAX,
   blankRequest, missingFields, requestDirty, requestPayload, suggestedTitle, type RequestFormValues,
 } from '@/lib/desk/request-form';
-import { CATEGORY_HINTS, DOCUMENT_ACCEPT, DOCUMENT_KINDS_TEXT, MAX_DOCUMENT_BYTES, MAX_FILES_PER_SEND, formatBytes, precheckDocument } from '@/lib/desk/document-files';
-import { SENSITIVITY_LABELS } from '@/lib/desk/need-to-know';
+import { DOCUMENT_ACCEPT, DOCUMENT_KINDS_TEXT, MAX_DOCUMENT_BYTES, MAX_FILES_PER_SEND, formatBytes, precheckDocument } from '@/lib/desk/document-files';
+import { DocumentClassifier, UNCLASSIFIED, appendClassification, classified, useDocumentCategories, type Classification } from '@/components/desk/documents/DocumentClassifier';
 import { ApiError, api } from '../accounts/account-api';
 
 interface Policy {
@@ -22,15 +22,14 @@ interface Policy {
 interface Account { id: string; name: string; dba: string | null; status: 'ACTIVE' | 'INACTIVE'; policies: Policy[] }
 interface Found { id: string; name: string; dba: string | null; city: string | null; state: string | null }
 /** A file chosen to attach. The category has no default: the sender classifies each one. */
-interface Attachment { key: number; file: File; sensitivity: DocumentSensitivity | ''; problem: string | null }
+interface Attachment { key: number; file: File; kind: Classification; problem: string | null }
 interface Attached { name: string; error: string | null }
-const CATEGORIES = Object.keys(SENSITIVITY_LABELS) as DocumentSensitivity[];
 
 /** Sends one file to a request. Not through api(): the body is a form, not JSON. */
 async function attach(taskId: string, a: Attachment): Promise<string | null> {
   const body = new FormData();
   body.append('file', a.file);
-  body.append('sensitivity', a.sensitivity);
+  appendClassification(body, a.kind);
   try {
     const res = await fetch(`/api/desk/tasks/${encodeURIComponent(taskId)}/documents`, { method: 'POST', body });
     if (res.ok) return null;
@@ -66,6 +65,7 @@ const byRelevance = (a: Policy, b: Policy) =>
 /** The agency's form for sending a service request to its Desk team. */
 export function RequestForm({ insuredId }: { insuredId: string | null }) {
   const [start] = useState(() => blankRequest(insuredId ?? ''));
+  const docCategories = useDocumentCategories();
   const [form, setForm] = useState<RequestFormValues>(start);
   const [account, setAccount] = useState<Account | null>(null);
   const [accountError, setAccountError] = useState('');
@@ -148,7 +148,7 @@ export function RequestForm({ insuredId }: { insuredId: string | null }) {
     const missing = [
       ...missingFields(values),
       ...files.filter((f) => f.problem).map((f) => `${f.problem} Remove it to send.`),
-      ...files.filter((f) => !f.problem && !f.sensitivity).map((f) => `Choose what kind of document ${f.file.name} is.`),
+      ...files.filter((f) => !f.problem && !classified(f.kind)).map((f) => `Choose what kind of document ${f.file.name} is.`),
     ];
     setProblems(missing);
     if (missing.length) return;
@@ -180,11 +180,11 @@ export function RequestForm({ insuredId }: { insuredId: string | null }) {
   const addFiles = (list: FileList | null) => {
     if (!list) return;
     const room = MAX_FILES_PER_SEND - files.length;
-    const chosen = [...list].slice(0, Math.max(0, room)).map((file) => ({ key: ++fileKey.current, file, sensitivity: '' as const, problem: precheckDocument(file.name, file.size) }));
+    const chosen = [...list].slice(0, Math.max(0, room)).map((file) => ({ key: ++fileKey.current, file, kind: UNCLASSIFIED, problem: precheckDocument(file.name, file.size) }));
     setFiles((f) => [...f, ...chosen]);
     setProblems(list.length > room ? [`You can attach up to ${MAX_FILES_PER_SEND} files at once.`] : []);
   };
-  const setCategory = (key: number, sensitivity: DocumentSensitivity | '') => setFiles((f) => f.map((a) => (a.key === key ? { ...a, sensitivity } : a)));
+  const setKind = (key: number, kind: Classification) => setFiles((f) => f.map((a) => (a.key === key ? { ...a, kind } : a)));
   const dropFile = (key: number) => { setFiles((f) => f.filter((a) => a.key !== key)); setProblems([]); };
 
   const another = () => {
@@ -389,16 +389,10 @@ export function RequestForm({ insuredId }: { insuredId: string | null }) {
                   {a.problem ? (
                     <p className="text-sm text-red-600 mt-1" data-testid="desk-request-file-problem">{a.problem}</p>
                   ) : (
-                    <>
-                      <select
-                        aria-label={`Category for ${a.file.name}`} className={`${INPUT} mt-2`} value={a.sensitivity}
-                        onChange={(e) => setCategory(a.key, e.target.value as DocumentSensitivity | '')} data-testid="desk-request-file-category"
-                      >
-                        <option value="">Choose a category…</option>
-                        {CATEGORIES.map((c) => <option key={c} value={c}>{SENSITIVITY_LABELS[c]}</option>)}
-                      </select>
-                      {a.sensitivity && <p className="text-xs text-slate-500 mt-1">{CATEGORY_HINTS[a.sensitivity]}</p>}
-                    </>
+                    <div className="mt-2">
+                      <DocumentClassifier value={a.kind} onChange={(kind) => setKind(a.key, kind)} categories={docCategories.categories} error={docCategories.error}
+                        inputClass={INPUT} testId="desk-request-file" fileName={a.file.name} />
+                    </div>
                   )}
                 </li>
               ))}

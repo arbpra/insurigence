@@ -165,7 +165,7 @@ async function call(route: Route, method: Method, token: string | null, params: 
     const R = (path: string) => { const r = routes.find((x) => x.path === path); if (!r) throw new Error(`no route ${path}`); return r; };
 
     section('The routes');
-    ok('every Desk route found on disk (77)', routes.length === 77, routes.length);
+    ok('every Desk route found on disk (80)', routes.length === 80, routes.length);
     ok('each one goes through a Desk guard, or is the scheduler\'s door', routes.every((r) => r.cron || /desk(User|Admin)Request\(prisma, request/.test(readFileSync(r.file, 'utf8'))),
       routes.filter((r) => !r.cron && !/desk(User|Admin)Request\(prisma, request/.test(readFileSync(r.file, 'utf8'))).map((r) => r.path));
     ok('…and the guard comes before any database work in every handler', routes.filter((r) => !r.cron).every((r) => {
@@ -465,7 +465,7 @@ async function call(route: Route, method: Method, token: string | null, params: 
     }
     {
       const adminPages = swept.get('adminA')!;
-      ok('the agency is shown no target or due time (Q5), not even in another form', !adminPages.some((s) => /"(slaDueAt|dueAt|slaTarget|alertDueAt|alertLevel)"/.test(s.text) && s.where.includes(ta1.id)));
+      ok('the agency is shown no target or due time (Q5), not even in another form', !adminPages.some((s) => /"(slaDueAt|dueAt|slaTarget|alertDueAt|alertLevel|alertMinutes|alertLadder)"/.test(s.text) && s.where.includes(ta1.id)));
       ok('the agency sees the reason when something is needed from them, not the team\'s own reasons', adminPages.some((s) => s.text.includes(M.needsReason)) && !adminPages.some((s) => s.text.includes(M.carrierReason)));
       ok('the agency is never told who on the Desk did something', !adminPages.some((s) => s.text.includes(va1.email) || s.text.includes(`${TAG}vaone`)));
       ok('…or which pod has the work', !adminPages.some((s) => s.text.includes(M.pod) || s.text.includes(podA.id)));

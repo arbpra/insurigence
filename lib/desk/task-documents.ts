@@ -11,9 +11,10 @@
  * The stored file sits in the private bucket. Nobody gets its location: an
  * open is a short-lived link minted after the check and the log entry.
  */
-import { Prisma, DocumentSensitivity, type PrismaClient, type TaskDocument } from '@prisma/client';
+import { Prisma, type PrismaClient, type TaskDocument } from '@prisma/client';
 import { isStaffScope, can, DeskAccessError, documentWhere, getDocumentForScope, getTaskForScope, scopeIn, type DeskScope, type GuardContext } from './access';
 import { recordAudit } from './audit';
+import { categoryNames, classifyUpload } from './document-categories';
 import { MAX_DOCUMENTS_PER_TASK, checkDocument, viewableInline } from './document-files';
 import { SENSITIVITY_LABELS } from './need-to-know';
 import { CLOSED_STATUSES } from './task-filters';
@@ -81,7 +82,7 @@ function mayRemove(scope: DeskScope, doc: Pick<TaskDocument, 'uploadedById'>, up
   return scope.kind === 'AGENCY' && scope.role === 'ADMIN' && !!uploader && uploader.agencyId === scope.agencyId;
 }
 
-function documentView(scope: DeskScope, doc: TaskDocument, uploaders: Map<string, Uploader>, taskClosed: boolean, podId: string | null) {
+function documentView(scope: DeskScope, doc: TaskDocument, uploaders: Map<string, Uploader>, taskClosed: boolean, podId: string | null, categories: Map<string, string>) {
   scope = scopeIn(scope, doc.agencyId, podId);
   const uploader = doc.uploadedById ? uploaders.get(doc.uploadedById) : undefined;
   // Agencies see their colleagues by name and the Desk team as a team (as in the history).
@@ -95,6 +96,8 @@ function documentView(scope: DeskScope, doc: TaskDocument, uploaders: Map<string
     contentType: doc.contentType,
     sensitivity: doc.sensitivity,
     sensitivityLabel: SENSITIVITY_LABELS[doc.sensitivity],
+    // Module 59: what kind of document; files from before categories show their sensitivity's name.
+    categoryLabel: (doc.categoryId ? categories.get(doc.categoryId) : null) ?? SENSITIVITY_LABELS[doc.sensitivity],
     ...(scope.kind === 'AGENCY' ? {} : { visibility: doc.visibility }),
     addedBy,
     createdAt: doc.createdAt,
@@ -120,8 +123,8 @@ export async function taskDocumentsFor(db: Db, scope: DeskScope, task: { id: str
     where: { AND: [{ taskId: task.id }, documentWhere(scope)] },
     orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
   });
-  const uploaders = await uploadersOf(db, docs);
-  return docs.map((d) => documentView(scope, d, uploaders, isClosed(task.status), task.podId));
+  const [uploaders, categories] = await Promise.all([uploadersOf(db, docs), categoryNames(db, docs.map((d) => d.categoryId))]);
+  return docs.map((d) => documentView(scope, d, uploaders, isClosed(task.status), task.podId, categories));
 }
 
 // ── Attaching ──
@@ -129,7 +132,9 @@ export async function taskDocumentsFor(db: Db, scope: DeskScope, task: { id: str
 export interface NewDocument {
   fileName: unknown;
   bytes: Uint8Array;
-  sensitivity: unknown;
+  /** Module 59: required; the sensitivity defaults to the category's suggestion. */
+  categoryId?: unknown;
+  sensitivity?: unknown;
   visibility?: unknown;
 }
 
@@ -152,10 +157,7 @@ export async function addTaskDocument(db: Db, scope: DeskScope, taskId: string, 
   const task = await documentTarget(db, scope, taskId, ctx);
   scope = scopeIn(scope, task.agencyId, task.podId);
 
-  if (typeof input.sensitivity !== 'string' || !(Object.values(DocumentSensitivity) as string[]).includes(input.sensitivity)) {
-    throw new DeskAccessError(400, 'Choose what kind of document this is.', 'NO_SENSITIVITY');
-  }
-  const sensitivity = input.sensitivity as DocumentSensitivity;
+  const { category, sensitivity } = await classifyUpload(db, input);
   // Staff can't file a document into a category they couldn't open themselves.
   if (isStaffScope(scope) && !scope.sensitivities.includes(sensitivity)) {
     throw new DeskAccessError(403, `You can't attach ${SENSITIVITY_LABELS[sensitivity].toLowerCase()} documents. Ask your Account Manager.`, 'SENSITIVITY_NOT_HELD');
@@ -180,26 +182,26 @@ export async function addTaskDocument(db: Db, scope: DeskScope, taskId: string, 
       const created = await tx.taskDocument.create({
         data: {
           taskId: task.id, agencyId: task.agencyId, storageKey: key, fileName: file.fileName, fileSize: input.bytes.length,
-          contentType: file.contentType, visibility, sensitivity, uploadedById: scope.userId,
+          contentType: file.contentType, visibility, sensitivity, categoryId: category.id, uploadedById: scope.userId,
         },
       });
       await tx.taskEvent.create({
         data: {
           taskId: task.id, agencyId: task.agencyId, actorId: scope.userId, kind: 'DOCUMENT_ADDED', visibility, body: file.fileName,
-          metadata: { documentId: created.id, sensitivity },
+          metadata: { documentId: created.id, sensitivity, category: category.code },
         },
       });
       await tx.task.update({ where: { id: task.id }, data: { lastActivityAt: new Date() } });
       // The file's name is the uploader's text, so the log keeps the id and facts only.
       await recordAudit(tx, {
         actor: actorOf(scope), action: 'document.uploaded', entityType: 'TaskDocument', entityId: created.id, agencyId: task.agencyId,
-        metadata: { taskId: task.id, reference: task.reference, sensitivity, visibility, size: input.bytes.length, contentType: file.contentType },
+        metadata: { taskId: task.id, reference: task.reference, sensitivity, category: category.code, visibility, size: input.bytes.length, contentType: file.contentType },
         ...ctx,
       });
       return created;
     });
     const uploaders = await uploadersOf(db, [doc]);
-    return documentView(scope, doc, uploaders, false, task.podId);
+    return documentView(scope, doc, uploaders, false, task.podId, new Map([[category.id, category.name]]));
   } catch (err) {
     // Nothing points at the stored file, so it goes too.
     await store.remove(key).catch((e) => console.error('[desk/documents] could not remove an unrecorded upload', key, e));

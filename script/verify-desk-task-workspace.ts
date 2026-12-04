@@ -213,7 +213,7 @@ function rules() {
     ok('queue and My tasks link to it', read('app/components/desk/queue/TaskQueue.tsx').includes('href={`/desk-ops/tasks/${task.id}`}'));
     ok('only the moves the server allows are offered', screen.includes('p.statusMoves.map((to)'));
     ok('notes are internal unless shared', screen.includes("note.shared ? 'AGENCY' : 'INTERNAL'") && screen.includes("useState({ body: '', shared: false })"));
-    ok('documents are internal unless shared, and need a category', screen.includes("upload.shared ? 'AGENCY' : 'INTERNAL'") && screen.includes("sensitivity: ''") && screen.includes('!upload.sensitivity'));
+    ok('documents are internal unless shared, and need a category', screen.includes("upload.shared ? 'AGENCY' : 'INTERNAL'") && screen.includes('kind: UNCLASSIFIED') && screen.includes('!classified(upload.kind)'));
     ok('completing and releasing ask first', screen.includes('Mark #${task.reference} as completed?') && screen.includes('Return #${task.reference} to the Pod queue?'));
     ok('the review sends only what changed', screen.includes("post('review', reviewCheck.body)"));
   } catch (err) {

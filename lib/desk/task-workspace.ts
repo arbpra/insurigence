@@ -2,8 +2,9 @@
  * The internal task workspace: how each history entry reads, and what a
  * reclassification sends. Pure — safe for server and browser.
  */
-import type { ServiceClass } from '@prisma/client';
+import type { EscalationLadder, ServiceClass } from '@prisma/client';
 import { SERVICE_CLASS_LABELS, classLabel } from './classification-view';
+import { LADDER_LABELS, whenLabel } from './escalation-view';
 import type { TaskComplexity, TaskEventKind, TaskPriority, TaskStatus } from '@prisma/client';
 import { COMPLEXITY_LABELS, PRIORITY_LABELS } from './service-levels';
 import { STATUS_LABELS } from './task-statuses';
@@ -68,7 +69,13 @@ export function eventLines(e: StaffEvent): string[] {
   if ((e.kind === 'ESCALATED' || e.kind === 'DEESCALATED') && typeof e.details.reason === 'string') return [`Reason: ${e.details.reason}`];
   if (e.kind === 'ALERTED' && typeof e.details.sentTo === 'number') {
     const n = e.details.sentTo;
-    return [n === 0 ? 'Nobody could be emailed' : `Emailed ${n} ${n === 1 ? 'person' : 'people'}`];
+    // Module 60: which ladder and step.
+    const ladder = typeof e.details.ladder === 'string' && e.details.ladder !== 'STANDARD' ? LADDER_LABELS[e.details.ladder as EscalationLadder] : null;
+    const when = typeof e.details.minutes === 'number' ? whenLabel(e.details.minutes) : null;
+    return [
+      ...(when ? [`${ladder ? `${ladder} ladder: ` : ''}${when}`] : []),
+      n === 0 ? 'Nobody could be emailed' : `Emailed ${n} ${n === 1 ? 'person' : 'people'}`,
+    ];
   }
   if (e.kind === 'RESTRICTED') return restrictedLines(e.details);
   if (e.kind === 'ROUTED' && typeof e.details.toName === 'string') return [`From ${typeof e.details.fromName === 'string' ? e.details.fromName : 'no pod'}`];
@@ -99,7 +106,7 @@ export function eventTitle(e: StaffEvent): string {
     case 'ALERTED':
       return e.details.automatic === 'due_soon' ? 'Due-soon alert sent'
         : e.details.automatic === 'overdue' ? 'Overdue alert sent'
-          : e.details.automatic === 'escalated' ? 'Escalation alert sent to the Operations Managers' : 'Alert sent';
+          : e.details.automatic === 'escalated' ? 'Escalation alert sent' : 'Alert sent';
     case 'DEESCALATED': return 'Escalation cleared';
     case 'SUBTASK_CREATED': {
       const what = e.details.followUp === true ? 'Follow-up' : 'Subtask';

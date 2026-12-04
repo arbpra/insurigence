@@ -1,4 +1,6 @@
 import type { PriceBasis, PrismaClient, ServiceCategory, TaskComplexity, TaskPriority, TaskStatus, TaskType } from '@prisma/client';
+import { ensureDocumentCategories } from './document-categories';
+import { ensureEscalationLadders } from './escalation-ladder';
 import { ensureDefaultPods, type DefaultPodCode } from './pods';
 
 /**
@@ -233,5 +235,9 @@ export async function ensureDeskDefaults(prisma: PrismaClient) {
   const holidays = (await prisma.deskHoliday.count()) === 0 ? DEFAULT_HOLIDAYS : [];
   if (holidays.length) await prisma.deskHoliday.createMany({ data: [...holidays] });
 
-  return { pods, routing, followUps, plans, serviceLevels, calendar, holidays: holidays.length };
+  // Module 59: the client's eleven document categories; Module 60: the escalation ladders (once).
+  const documentCategories = await ensureDocumentCategories(prisma);
+  const escalationLadders = await ensureEscalationLadders(prisma);
+
+  return { pods, routing, followUps, plans, serviceLevels, calendar, holidays: holidays.length, documentCategories, escalationLadders };
 }
