@@ -4,18 +4,19 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
-  Building2, CalendarDays, CheckSquare, ChevronRight, Gauge, Home, Inbox, Layers, LineChart, ListTodo,
+  Bell, Building2, CalendarDays, CheckSquare, ChevronRight, Gauge, Home, Inbox, Layers, LineChart, ListTodo,
   LogOut, Menu, MessageSquare, Plus, Receipt, Repeat, Route, ShieldCheck, Upload, UserCog, Users, X,
   type LucideIcon,
 } from 'lucide-react';
 import {
-  AREA_TITLES, isActivePath, navFor, otherAreaLinks, type DeskArea, type DeskIcon, type NavAccess,
+  AREA_ROOTS, AREA_TITLES, isActivePath, navFor, otherAreaLinks, type DeskArea, type DeskIcon, type NavAccess,
 } from '@/lib/desk/navigation';
+import { NotificationBell } from './notifications/NotificationBell';
 
 const ICONS: Record<DeskIcon, LucideIcon> = {
   home: Home, inbox: Inbox, plus: Plus, users: Users, upload: Upload, chat: MessageSquare,
   shield: ShieldCheck, queue: ListTodo, check: CheckSquare, building: Building2, layers: Layers,
-  chart: LineChart, receipt: Receipt, staff: UserCog, route: Route, calendar: CalendarDays, repeat: Repeat, gauge: Gauge,
+  chart: LineChart, receipt: Receipt, staff: UserCog, route: Route, calendar: CalendarDays, repeat: Repeat, gauge: Gauge, bell: Bell,
 };
 
 interface DeskShellProps {
@@ -113,6 +114,7 @@ export function DeskShell({ area, access, identity, embedded = false, children }
           <div className="hidden lg:block" />
           {!embedded && (
             <div className="flex items-center gap-3">
+              {area !== 'ADMIN' && <NotificationBell href={`${AREA_ROOTS[area]}/notifications`} />}
               <div className="text-right leading-tight">
                 <p className="text-sm font-medium text-slate-800" data-testid="desk-user-name">{identity.name}</p>
                 <p className="text-xs text-slate-500" data-testid="desk-user-role">{identity.roleLabel}</p>

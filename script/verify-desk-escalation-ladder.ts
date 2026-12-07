@@ -55,6 +55,7 @@ const ours = () => outbox.splice(0).map((m) => m.to).filter((t) => t.startsWith(
 async function wipe() {
   const agencyId = { in: cleanup.agencyIds };
   await prisma.deskNotification.deleteMany({ where: { OR: [{ agencyId }, { recipientId: { in: cleanup.userIds } }] } });
+  await prisma.deskInboxItem.deleteMany({ where: { OR: [{ agencyId }, { recipientId: { in: cleanup.userIds } }] } });
   await prisma.taskEvent.deleteMany({ where: { agencyId } });
   await prisma.task.deleteMany({ where: { agencyId } });
   await prisma.agencyDeskAssignment.deleteMany({ where: { agencyId } });

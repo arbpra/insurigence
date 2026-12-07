@@ -19,6 +19,7 @@ import { can, DeskAccessError, isObjectId, resolveDeskScope, taskWhere, type Des
 import { recordAudit, type AuditAction } from './audit';
 import { CHARGE_LIMIT_DEFAULTS, CHARGE_LIMIT_MAX_CENTS, DEFAULT_POSITIONS, PERMISSION_ADDITIONS, PERMISSION_KEYS, REACH_ORDER, isPermissionKey, type PermissionKey } from './permission-catalogue';
 import { staffProfile } from './staff-profile';
+import { notifyAccessChanged } from './notifications';
 import { CLOSED_STATUSES } from './task-filters';
 import { returnToQueue } from './task-release';
 
@@ -315,7 +316,7 @@ export async function createPosition(db: Db, scope: DeskScope, input: Record<str
 export async function updatePosition(db: Db, scope: DeskScope, positionId: string, input: Record<string, unknown>, ctx: GuardContext = {}) {
   await assertSuperAdmin(db, scope, ctx);
   if (!isObjectId(positionId)) throw notFound();
-  return inTransaction(db, async (tx) => {
+  const { holderIds, positionName, ...result } = await inTransaction(db, async (tx) => {
     const current = await tx.deskPosition.findUnique({ where: { id: positionId }, include: { _count: { select: { holders: true } } } });
     if (!current) throw notFound();
     const data: Prisma.DeskPositionUpdateManyMutationInput = {};
@@ -363,8 +364,14 @@ export async function updatePosition(db: Db, scope: DeskScope, positionId: strin
     const tasksReturned = holders.length ? await releaseUnreachable(tx, holders, scope.userId) : 0;
     // Permission changes are listed as removed (`from`) and added (`to`).
     await audit(tx, scope, ctx, 'position.updated', positionId, { code: current.code, name: current.name, changes, holders: current._count.holders, tasksReturned });
-    return { id: positionId, changed: Object.keys(changes), tasksReturned };
+    return { id: positionId, changed: Object.keys(changes), tasksReturned, holderIds: holders, positionName: current.name };
   });
+  // Module 61: a security notice to everyone holding it, when what it allows changed.
+  if (holderIds.length) {
+    const what = result.changed.includes('isActive') ? `Your position ${positionName} was switched on or off.` : `What your position ${positionName} allows changed.`;
+    await notifyAccessChanged(db, holderIds, scope.userId, what);
+  }
+  return result;
 }
 
 export async function addPositionHolder(db: Db, scope: DeskScope, positionId: string, input: { userId?: unknown }, ctx: GuardContext = {}) {
@@ -372,7 +379,7 @@ export async function addPositionHolder(db: Db, scope: DeskScope, positionId: st
   if (!isObjectId(positionId)) throw notFound();
   const userId = input.userId;
   if (!isObjectId(userId)) throw bad('Choose a person.');
-  return inTransaction(db, async (tx) => {
+  const result = await inTransaction(db, async (tx) => {
     const position = await tx.deskPosition.findUnique({ where: { id: positionId }, select: { id: true, code: true, name: true, isActive: true } });
     if (!position) throw notFound();
     if (!position.isActive) throw conflict('This position is switched off.');
@@ -385,14 +392,16 @@ export async function addPositionHolder(db: Db, scope: DeskScope, positionId: st
     // A first position replaces the default for their role, which can narrow what they reach.
     const tasksReturned = await releaseUnreachable(tx, [userId], scope.userId);
     await audit(tx, scope, ctx, 'position.holder_added', positionId, { code: position.code, position: position.name, userId, name: personName(user), tasksReturned });
-    return { positionId, userId, tasksReturned };
+    return { positionId, userId, tasksReturned, position: position.name };
   });
+  await notifyAccessChanged(db, [userId], scope.userId, `You were given the position ${result.position}.`);
+  return { positionId, userId, tasksReturned: result.tasksReturned };
 }
 
 export async function removePositionHolder(db: Db, scope: DeskScope, positionId: string, userId: string, ctx: GuardContext = {}) {
   await assertSuperAdmin(db, scope, ctx);
   if (!isObjectId(positionId) || !isObjectId(userId)) throw notFound();
-  return inTransaction(db, async (tx) => {
+  const result = await inTransaction(db, async (tx) => {
     const holder = await tx.deskPositionHolder.findUnique({
       where: { userId_positionId: { userId, positionId } },
       select: { id: true, position: { select: { code: true, name: true } }, user: { select: PERSON } },
@@ -405,6 +414,8 @@ export async function removePositionHolder(db: Db, scope: DeskScope, positionId:
     await tx.deskPositionHolder.delete({ where: { id: holder.id } });
     const tasksReturned = await releaseUnreachable(tx, [userId], scope.userId);
     await audit(tx, scope, ctx, 'position.holder_removed', positionId, { code: holder.position.code, position: holder.position.name, userId, name: personName(holder.user), tasksReturned });
-    return { positionId, userId, tasksReturned };
+    return { positionId, userId, tasksReturned, position: holder.position.name };
   });
+  await notifyAccessChanged(db, [userId], scope.userId, `Your position ${result.position} was taken away.`);
+  return { positionId, userId, tasksReturned: result.tasksReturned };
 }

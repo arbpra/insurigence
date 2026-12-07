@@ -1,5 +1,6 @@
 /**
- * Module 37: email notifications.
+ * Module 37: email notifications (and, Module 61, the confirmation sent to
+ * whoever filed a request; the in-app side is script/verify-desk-inbox.ts).
  *
  *   npx tsx script/verify-desk-notifications.ts
  *
@@ -57,6 +58,7 @@ const to = (mails: Mail[]) => mails.map((m) => m.to).sort();
 async function wipe() {
   const agencyId = { in: cleanup.agencyIds };
   await prisma.deskNotification.deleteMany({ where: { OR: [{ agencyId }, { recipientId: { in: cleanup.userIds } }] } });
+  await prisma.deskInboxItem.deleteMany({ where: { OR: [{ agencyId }, { recipientId: { in: cleanup.userIds } }] } });
   await prisma.deskMessage.deleteMany({ where: { agencyId } });
   await prisma.deskMessageRead.deleteMany({ where: { OR: [{ agencyId }, { userId: { in: cleanup.userIds } }] } });
   await prisma.taskEvent.deleteMany({ where: { agencyId } });
@@ -126,14 +128,18 @@ function template() {
     const t1 = await file(sOwner, 'Owner request');
     let got = take();
     const t1Row = await prisma.task.findUniqueOrThrow({ where: { id: t1 } });
-    ok('the agency\'s Account Manager is emailed, only them', to(got).join() === mail(am), to(got).join());
-    ok('it names the agency and the request number', got[0]?.subject === `New request #${t1Row.reference} from ${TAG} Harbor`);
-    ok('it links to the staff workspace', got[0]?.html.includes(`/desk-ops/tasks/${t1}`));
-    ok('recorded: who, about what, sent', (await rows(t1)).map((r) => `${r.event}:${r.recipientId}:${r.status}:${r.providerId}`).join() === `REQUEST_RECEIVED:${am.id}:SENT:stub-1`);
+    ok('the agency\'s Account Manager is emailed, and the owner who sent it (a confirmation), nobody else', to(got).join() === [mail(am), mail(owner)].sort().join(), to(got).join());
+    const toAm = got.find((m) => m.to === mail(am));
+    ok('it names the agency and the request number', toAm?.subject === `New request #${t1Row.reference} from ${TAG} Harbor`);
+    ok('it links to the staff workspace', !!toAm?.html.includes(`/desk-ops/tasks/${t1}`));
+    const confirm = got.find((m) => m.to === mail(owner));
+    ok('Module 61: the sender\'s confirmation names the request and links to their page', confirm?.subject === `We received request #${t1Row.reference}` && !!confirm?.html.includes(`/desk/requests/${t1}`), confirm?.subject);
+    const recorded = (await rows(t1)).map((r) => `${r.event}:${r.recipientId}:${r.status}`).sort().join();
+    ok('recorded: who, about what, sent', recorded === [`REQUEST_RECEIVED:${am.id}:SENT`, `REQUEST_CONFIRMED:${owner.id}:SENT`].sort().join(), recorded);
     await file(sAm, 'Filed by the AM', { agencyId: A.id });
     ok('a request staff filed: nobody is emailed', take().length === 0);
     await file(sOwnerD, 'No AM agency');
-    got = take();
+    got = take().filter((m) => m.to !== mail(ownerD));
     const opsIds = (await prisma.user.findMany({ where: { role: 'DESK_ADMIN', isActive: true }, select: { email: true } })).map((u) => u.email);
     ok('an agency with no Account Manager: the Operations Managers', to(got).includes(mail(ops)) && got.every((m) => opsIds.includes(m.to)), to(got).join());
 
@@ -255,22 +261,22 @@ function template() {
     console.log('Failures never fail the change');
     senderMode = 'fail';
     const t5 = await file(sOwner, 'Provider rejects');
-    const r5 = await rows(t5);
+    const r5 = (await rows(t5)).filter((r) => r.event === 'REQUEST_RECEIVED');
     ok('rejected by the provider: the request is saved, the email FAILED with the reason', !!t5 && r5.length === 1 && r5[0].status === 'FAILED' && r5[0].error === 'rejected by provider');
     senderMode = 'throw';
     const t6 = await file(sOwner, 'Provider down');
-    const r6 = await rows(t6);
+    const r6 = (await rows(t6)).filter((r) => r.event === 'REQUEST_RECEIVED');
     ok('the provider throws: still saved, FAILED', !!t6 && r6[0]?.status === 'FAILED' && r6[0].error === 'provider down');
     senderMode = 'skip';
     const t7 = await file(sOwner, 'Not configured');
-    ok('email not configured: SKIPPED', (await rows(t7))[0]?.status === 'SKIPPED');
+    ok('email not configured: SKIPPED', (await rows(t7)).length === 2 && (await rows(t7)).every((r) => r.status === 'SKIPPED'));
     senderMode = 'ok';
 
     console.log('The off switch');
     process.env.DESK_EMAIL_NOTIFICATIONS = 'off';
     take();
     const t8 = await file(sOwner, 'Switched off');
-    ok('DESK_EMAIL_NOTIFICATIONS=off: nothing sent or recorded', take().length === 0 && (await rows(t8)).length === 0);
+    ok('DESK_EMAIL_NOTIFICATIONS=off: nothing sent, recorded or put in-app', take().length === 0 && (await rows(t8)).length === 0 && (await prisma.deskInboxItem.count({ where: { taskId: t8 } })) === 0);
     delete process.env.DESK_EMAIL_NOTIFICATIONS;
 
     console.log('The real route');
@@ -281,7 +287,7 @@ function template() {
       body: JSON.stringify({ type: 'COI', title: `${TAG} via the route`, description: 'route secret' }),
     }));
     const routed = await res.json() as Json;
-    ok('POST /api/desk/tasks: 201, and the AM emailed', res.status === 201 && to(take()).join() === mail(am) && (await rows(routed.id)).length === 1);
+    ok('POST /api/desk/tasks: 201, the AM emailed and the sender confirmed', res.status === 201 && to(take()).join() === [mail(am), mail(owner)].sort().join() && (await rows(routed.id)).length === 2);
 
     console.log('Nothing private in any email');
     const words = ['secret details', 'route secret', 'Owner request', 'Producer request', 'which driver', 'it is for Dana', 'Holder is ABC', 'Need the holder', 'Need the VIN', 'Staff filed',

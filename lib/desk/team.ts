@@ -17,6 +17,7 @@ import { AGENCY_ROLES, effectiveBookAccess, isAgencyRole, roleLabel, type BookAc
 import { canManageAgencyAccess, DeskAccessError, insuredWhere, isObjectId, type DeskScope, type GuardContext } from './access';
 import { recordAudit } from './audit';
 import { canManage, insuredListWhere } from './book';
+import { notifyAccessChanged } from './notifications';
 import { MAX_BULK_ASSIGN } from './team-form';
 
 type Db = PrismaClient;
@@ -146,6 +147,10 @@ export async function updateTeamMember(db: Db, scope: DeskScope, userId: string,
     if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2034') throw conflict(CHANGED_ELSEWHERE, 'CHANGED_ELSEWHERE');
     throw err;
   }
+  // Module 61: a security notice to the person whose access changed.
+  await notifyAccessChanged(db, [target.id], scope.userId, nextRole !== target.role
+    ? 'Your role in your agency changed, which changes what you can see and do.'
+    : `You now see ${toBook === 'ALL' ? "all of your agency's accounts" : 'only the accounts assigned to you'}.`);
   return getTeamMember(db, scope, userId, ctx);
 }
 

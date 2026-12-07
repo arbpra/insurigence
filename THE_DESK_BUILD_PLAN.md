@@ -3036,6 +3036,45 @@ Module 1–44 suites re-run: all 43 earlier Desk suites passed (3,688 checks; 3,
 - **Fault check** (both modules): 55 deliberate faults across the two modules, the check, the emails, the history and the screens, **all 55 caught**. One was missed at first: removing the check for two steps at the same time on a ladder still refused the duplicate (the database's unique key does too) but with "Someone else just changed this"; the test now checks the message.
 - Full regression: **60 suites, 4,975 checks, all passing**, `tsc` clean, on the local test database.
 
+**Module 61 — Notifications for Desk staff and agency users (✅ complete, 7 Dec 2026)**
+
+**Built:**
+
+- **Every notification is also in-app.** A new `DeskInboxItem` per person holds the same words as the email (what happened, which request, a link), never a title, details, note, message, file name or due date. A **bell** in the header of the agency Desk and Desk Operations shows the unread count (refreshed every minute and when the window regains focus) and the latest eight; **Notifications** in both menus lists them all, newest first, 30 at a time, with All / Unread and "Mark all as read". Opening one marks it read.
+- **New events** (client: "Staff: assignments, reassignments, upcoming deadlines, overdue, escalations, QA and corrections, internal messages, agency responses, billing approval requests, workload and capacity alerts. Agency: request confirmations, status updates, requests for information, completions, upcoming renewals, documents for review, messages, approval requests, overage authorisation requests, allowance and credit balance alerts"):
+  - **agency:** request received (to whoever sent it); request updates (work started or resumed, reopened into work, cancelled by the Desk team, a note shared with the agency); a document shared with the agency; remarketing credits expiring within 30 days (once per batch of credits, from the scheduled credit run);
+  - **staff:** a request moved away from you (given to someone else or returned to the queue by someone else); ready for QA review (to the Account Manager); corrections requested (QA sent it back, to the VA); an internal note (to whoever has it and its Account Manager, not the author); an overage charge waiting for approval (to everyone whose position approves charges and who can open the request);
+  - **both:** your access changed: a position given or taken, a position's permissions, reach or switch changed (to everyone holding it), sensitive-document access granted or removed, an agency role or book access changed.
+- **The catalogue** (`lib/desk/notification-catalogue.ts`) describes every kind: its side (staff, agency or both), whether it is mandatory or financial, and its default channels.
+- **Preferences:** each person chooses email and / or in-app per kind on the Notifications page. **Mandatory kinds** (critical deadlines: overdue, escalated; required approvals: overage authorisation, unanswered authorisation, charge approval; security: access changed) are always sent both ways, can't be changed on screen or through the API, and ignore a stored choice.
+- **Never the wrong person:** whatever a caller asks, the sender refuses anyone on the other side (an agency user never receives a staff kind), agency users of another agency, and, for financial kinds, anyone at the agency other than its Owner / Admins and the people it named to authorise overages. A refused recipient is logged.
+- **The list shows only what the person may still be told:** their own items, of their side and (agency users) their agency; about a request only while they can open it; about a conversation only while they take part; financial only while they are authorised. The unread count follows the same rule. Marking read touches only one's own items.
+- **Routes** (any signed-in Desk user, their own only): `GET /api/desk/notifications` (`?before=`, `?unread=1`), `GET /api/desk/notifications/unread`, `POST /api/desk/notifications/read` (`{ ids }` or `{ all: true }`), `GET` / `PUT /api/desk/notifications/preferences`.
+
+**Design decisions and their consequences:**
+
+- **Defaults:** both ways for most kinds; in-app only for "moved away from you", internal notes and request updates, which would otherwise be noisy by email. **A confirmation email now goes to whoever sends a request**; each person can turn it off.
+- **`DESK_EMAIL_NOTIFICATIONS=off` turns off in-app notifications too**, as before for email, so a test or staging copy writes nothing.
+- **Request updates are told by the agency's simplified status:** a move the agency wouldn't see (waiting on the carrier, QA review) says nothing to the agency; a request the agency cancelled itself or reopened into "received" isn't announced.
+- **The charge-approval notice is sent at completion,** when the charge is recorded. A charge that becomes an overage later (classification caught up by the scheduled run, a reclassification) is not announced; it appears on the Charges page as before.
+- **QA readiness goes to the Account Manager,** who covers QA initially (the plan); a QA pod's members are not told.
+
+**Not done or limited:**
+
+- **Workload and capacity alerts** need a rule from the client (a threshold and who is told); not built. The Virtual Operations dashboard shows capacity meanwhile.
+- **Upcoming renewals** belong to the automatic renewal work (Module 63).
+- **Allowance balance alerts:** an agency is asked to authorise work beyond its plan when it requires approval (Module 57); there is no "80 % of your allowance used" notice.
+- No browser or phone push, no daily digest; in-app items are kept indefinitely (retention: Modules 65–66).
+- The screens were not seen in a browser.
+
+**Verified:**
+
+- `tsc --noEmit` exit 0. **Database change:** two new collections (in-app items, preferences), ten new notification kinds, one field on credit lots, and the email record's agency made optional (for a notice about a person themselves). `db:push` adds them; the seed has nothing new.
+- **107 tests passed** (`script/verify-desk-inbox.ts`): the catalogue; the in-app item and its link; preferences one way, the other, both off, mandatory refused and a stored "off" ignored, the other side's kinds refused; moved away, given up, QA ready, corrections, internal and shared notes, the agency's request updates (started, unchanged while waiting on the carrier, cancelled, reopened); the charge to approve (approvers only, decided or included charges not told); documents shared or not; access changes (sensitive documents, an agency book and role, positions given, taken and changed, a description change not told, never the person who made it, even when listed); credits expiring (authorised users only, the 30-day window, told once, switched off, the scheduled run); the sender's refusals; the list (only one's own, hidden by side, agency, request access, conversation and authority; paging with equal times; unread; marking read); the routes; nothing private.
+- **The email suite was updated** for the confirmation (53 tests), and the navigation, permission (84 routes), position-access, supervision, alerts, escalation-ladder and overage-authorisation suites for the new menu item, routes and in-app cleanup.
+- **Fault check:** 55 deliberate faults across the catalogue, the sender, the callers, the list, the preferences and the menus; **54 caught**. Two were missed at first: leaving out the person who made an access change (no screen lets someone change their own access, so no test listed them; a test now does, and it is caught), and giving up your own work being announced (harmless: the sender already leaves out whoever acted).
+- Full regression: **61 suites, 5,083 checks, all passing**, `tsc` clean, on the local test database.
+
 ### Phase 3 — Task System Core (17 h)
 
 | # | Module | Hours | Change | Status |
@@ -3095,7 +3134,7 @@ From the client's feedback and answers of 24 November 2026 (Section 11). One par
 | 58 | Internal charge approval: usage counts on completion, the charge stays pending; VA flags, Pod Leader verifies, AM reviews, Senior AM / Director / COO approve, adjust or waive within configurable limits per agency per month; approved charges become eligible for invoicing (invoicing itself stays out of scope, Q6); audited | 6.0 | 🆕 D1 | ✅ Done |
 | 59 | Document categories separate from sensitivity: 11 configurable categories; sensitivity stays the access control; existing documents migrated | 4.0 | ✏️ D3 | ✅ Done |
 | 60 | Configurable escalation ladder by position (VA → Pod Leader → AM → Director of Virtual Operations → COO), separate rules for urgent requests and approaching expirations | 5.0 | ✏️ Alerts | ✅ Done |
-| 61 | Notifications for Desk staff and agency users: in-app list with unread count, role-specific events, financial notices only to authorised agency users, nothing internal shown to agencies; email / in-app preferences with mandatory notices for critical deadlines, security events and approvals | 7.0 | 🆕 Alerts | ⬜ To do |
+| 61 | Notifications for Desk staff and agency users: in-app list with unread count, role-specific events, financial notices only to authorised agency users, nothing internal shown to agencies; email / in-app preferences with mandatory notices for critical deadlines, security events and approvals | 7.0 | 🆕 Alerts | ✅ Done |
 | 62 | Targets: the client's 17 internal targets entered; recurring loss-run follow-up every 3 business days; total elapsed time and the policy expiration shown beside waiting statuses | 3.5 | ✏️ D5 | ⬜ To do |
 | 63 | Automatic renewal work from policy expirations: outreach 120 days before, remarketing preparation 45–60 days before | 4.0 | 🆕 D5 | ⬜ To do |
 | 64 | Business calendar per agency: hours, time zone and holidays, used by targets, alerts and turnaround | 3.0 | ✏️ D2 | ⬜ To do |

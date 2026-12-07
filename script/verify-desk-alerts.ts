@@ -73,6 +73,7 @@ const others = (mails: Mail[]) => mails.filter((m) => !m.to.startsWith(TAG)).len
 async function wipe() {
   const agencyId = { in: cleanup.agencyIds };
   await prisma.deskNotification.deleteMany({ where: { OR: [{ agencyId }, { recipientId: { in: cleanup.userIds } }] } });
+  await prisma.deskInboxItem.deleteMany({ where: { OR: [{ agencyId }, { recipientId: { in: cleanup.userIds } }] } });
   await prisma.taskEvent.deleteMany({ where: { agencyId } });
   await prisma.task.updateMany({ where: { agencyId }, data: { parentTaskId: null } });
   await prisma.task.deleteMany({ where: { agencyId } });

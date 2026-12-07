@@ -17,6 +17,7 @@ import { recordAudit } from './audit';
 import { categoryNames, classifyUpload } from './document-categories';
 import { MAX_DOCUMENTS_PER_TASK, checkDocument, viewableInline } from './document-files';
 import { SENSITIVITY_LABELS } from './need-to-know';
+import { notifyDocumentShared } from './notifications';
 import { CLOSED_STATUSES } from './task-filters';
 import { getFileUrl, deleteObject, isStorageConfigured, putObject, taskDocumentKey } from '../storage/r2';
 
@@ -177,8 +178,9 @@ export async function addTaskDocument(db: Db, scope: DeskScope, taskId: string, 
   const key = taskDocumentKey(task.agencyId, task.id, file.fileName);
   await store.put(key, input.bytes, file.contentType);
 
+  let doc: TaskDocument;
   try {
-    const doc = await inTransaction(db, async (tx) => {
+    doc = await inTransaction(db, async (tx) => {
       const created = await tx.taskDocument.create({
         data: {
           taskId: task.id, agencyId: task.agencyId, storageKey: key, fileName: file.fileName, fileSize: input.bytes.length,
@@ -200,13 +202,15 @@ export async function addTaskDocument(db: Db, scope: DeskScope, taskId: string, 
       });
       return created;
     });
-    const uploaders = await uploadersOf(db, [doc]);
-    return documentView(scope, doc, uploaders, false, task.podId, new Map([[category.id, category.name]]));
   } catch (err) {
     // Nothing points at the stored file, so it goes too.
     await store.remove(key).catch((e) => console.error('[desk/documents] could not remove an unrecorded upload', key, e));
     throw err;
   }
+  // Module 61: a file the Desk team shares with the agency is announced to it (never by name).
+  if (scope.kind !== 'AGENCY' && visibility === 'AGENCY') await notifyDocumentShared(db, task, scope.userId);
+  const uploaders = await uploadersOf(db, [doc]);
+  return documentView(scope, doc, uploaders, false, task.podId, new Map([[category.id, category.name]]));
 }
 
 // ── Opening ──

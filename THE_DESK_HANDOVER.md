@@ -1,7 +1,7 @@
 # The Desk — Handover Report
 
 **Date:** 22 November 2026, updated 26 November 2026
-**Covers:** the 46 modules of the Desk build plan (`THE_DESK_BUILD_PLAN.md`), 125.5 hours in total, and Modules 47–60 (positions, permissions, reporting lines and cover, Pod Leaders, dashboards, classification, plans, overage prices, remarketing credits, overage authorisation, charge approval, document categories, the escalation ladder) from Phase 7
+**Covers:** the 46 modules of the Desk build plan (`THE_DESK_BUILD_PLAN.md`), 125.5 hours in total, and Modules 47–61 (positions, permissions, reporting lines and cover, Pod Leaders, dashboards, classification, plans, overage prices, remarketing credits, overage authorisation, charge approval, document categories, the escalation ladder, notifications) from Phase 7
 **Code:** merged into `main` and deployed to https://insurigence.ai (Modules 47–48 on 26 November 2026)
 
 ---
@@ -139,6 +139,15 @@ On **Desk Operations → Account Managers**, for the COO, the Director of Agency
 - A step names people by their relation to the request (its VA, Pod Leader, Account Manager) or by position. Only people who can open the request are told; if none can, the COO and Operations Managers are.
 - **Desk Admin → Escalation ladder** (the COO, the Director of Virtual Operations): change each step's time, who it tells and which step escalates. Changes apply from the next check.
 
+### Notifications (Module 61)
+
+- **Everything that is emailed also appears in The Desk:** a bell at the top of every Desk page shows how many are unread (refreshed every minute), and **Notifications** in the menu lists them all, newest first. Opening one marks it read and goes to the request or page it is about.
+- **New notices.** For **agencies**: a confirmation when a request is received; updates when it starts, resumes, is cancelled or gets a note shared with them; a document shared with them; remarketing credits expiring within 30 days. For **staff**: a request moved away from you; ready for QA review (to the Account Manager); corrections requested (to the VA); an internal note on a request you have or look after; an overage charge waiting for approval (to those who approve charges). For **both**: your access changed (a position given or taken, its permissions, sensitive-document access, an agency role or book access).
+- **Each person chooses email, in-app or both** for each kind, on the Notifications page. **Overdue and escalated requests, approvals (overage authorisation, unanswered authorisations, charges to approve) and access changes are always sent both ways**, whatever is chosen.
+- **Defaults:** most kinds both ways; "moved away from you", internal notes and request updates in-app only.
+- **What agencies never get:** QA, staffing, reassignments, escalations, internal notes or charges. **Financial notices** (an overage to authorise, credits expiring) go only to the agency's Owner / Admins and the people it named to authorise overages.
+- A notification is listed only while its person could still be told it: someone who loses access to a request no longer sees what was said about it. Like the emails, notifications never hold a request's title, details, notes, messages, file names or due dates.
+
 ### How a request flows
 
 1. An agency sends a request for one of its accounts.
@@ -167,11 +176,11 @@ Each step is recorded in the request's history. Every action by anyone is also r
 
 ## 3. How it was tested
 
-- **60 automated test suites** with **4,975 checks**:
+- **61 automated test suites** with **5,083 checks**:
   - 43 Desk suites from Modules 1–44;
   - the demo walkthrough (83 checks);
   - restricting a request to named people (57 checks);
-  - positions (75 checks), access by position (91 checks) and Pod Leaders (94 checks), the dashboards (62 checks), classification (67 checks), plans (64 checks), overage prices (87 checks) and remarketing credits (88 checks) and overage authorisation (85 checks), charge approval (92 checks), document categories (81 checks) and the escalation ladder (54 checks);
+  - positions (75 checks), access by position (91 checks) and Pod Leaders (94 checks), the dashboards (62 checks), classification (67 checks), plans (64 checks), overage prices (87 checks) and remarketing credits (88 checks) and overage authorisation (85 checks), charge approval (92 checks), document categories (81 checks), the escalation ladder (54 checks) and notifications (107 checks);
   - the two older text-matching and user-responses suites (25 checks).
 
   They all pass. They run against the real database through the real API routes, signed in as real people. Each one cleans up its own temporary records.
@@ -200,7 +209,7 @@ These steps are for whoever runs the hosting. Steps 1–4 are required before go
 
 **Status on 3 December 2026:** Modules 47–57 are live. On 26 November insurigence.ai was first found to be running a build without The Desk; the new code was then pulled, built and started, and the seven positions created. The site runs on an Ubuntu server behind nginx, so the server settings below belong **on that server**. **Alerts:** the app now runs the alert check itself every 15 minutes (`DESK_ALERT_CHECK_MINUTES=15` on the server); runs were confirmed at 02:34 and 02:48 UTC on 26 November. The GitHub schedule stays as a backup. Its runs from 23 to 25 November failed because the site was running a build without The Desk; the first run after the rebuild succeeded.
 
-**Each time code is deployed,** on that server: `git pull origin main`, `npm ci`, `npm run db:push`, `npm run build`, `npm run db:seed:desk`, then restart the app. A push to GitHub alone doesn't update the site. **Module 50 needs both database steps:** `db:push` adds the reporting-line and cover collections (already added to the shared database on 26 November, so there it changes nothing), and `db:seed:desk` should print "Permissions added: team.manage → COO, DIRECTOR_AGENCY_OPS, SENIOR_AM" the first time (nothing on later runs). **Module 52:** `db:seed:desk` should print "Permissions added: dashboard.virtual_ops → COO, DIRECTOR_VIRTUAL_OPS, POD_LEADER" and "dashboard.agency_ops → COO, DIRECTOR_AGENCY_OPS, SENIOR_AM" the first time; until it has run, nobody sees the Dashboards page. **Module 53 needs both database steps:** `db:push` adds the classification collections, and `db:seed:desk` should print "Permissions added" for `classification.set`, `classification.override` and `classification.flag` the first time; until it has run, nobody can classify or flag. **Module 54:** `db:seed:desk` should print "Plan figures entered: CORE, GROWTH, COMPLETE" the first time (nothing on later runs, and a plan someone has already changed is left alone). **Module 55 needs both database steps:** `db:push` adds the price list and the charge fields, and `db:seed:desk` should print "Overage prices entered: COI, ENDORSEMENT, RENEWAL, REMARKETING, NEW_BUSINESS_SUBMISSION, QUOTE_MANAGEMENT" the first time (nothing on later runs). **Module 56 needs both database steps:** `db:push` adds the credit collections and their unique key, and `db:seed:desk` should print "Permissions added: credits.adjust → COO, DIRECTOR_AGENCY_OPS" the first time. Each agency's credits start with the month they are first caught up (by the scheduled run or by opening its Usage line); earlier months are not issued. **Module 57:** `db:push` adds the agencies' overage settings and the request fields; the seed prints nothing new. Nothing changes for an agency until it requires approval. **Module 58 needs both database steps:** `db:push` adds the review steps and the new fields, and `db:seed:desk` should print "Permissions added: charges.approve → COO, DIRECTOR_AGENCY_OPS, SENIOR_AM" and "charges.price → COO, DIRECTOR_AGENCY_OPS", and "Charge limits set: COO $1,000, DIRECTOR_AGENCY_OPS $500, SENIOR_AM $100" the first time; until it has run, nobody can approve charges. **Modules 59 and 60 need both database steps:** `db:push` adds the categories, the ladder steps and their fields; `db:seed:desk` should print "Document categories: GENERAL, POLICY, …" (all eleven), "Documents categorised: N" (every file already attached) and "Escalation ladders: STANDARD, URGENT, EXPIRING" the first time. **Until it has run, no file can be attached** (there are no categories to choose) **and no alert is sent** (the ladders are empty). On the first check after it, requests already well past their due time climb to their step on the new ladder and email the Director of Virtual Operations and the COO, including the demo's overdue requests until the demo is removed.
+**Each time code is deployed,** on that server: `git pull origin main`, `npm ci`, `npm run db:push`, `npm run build`, `npm run db:seed:desk`, then restart the app. A push to GitHub alone doesn't update the site. **Module 50 needs both database steps:** `db:push` adds the reporting-line and cover collections (already added to the shared database on 26 November, so there it changes nothing), and `db:seed:desk` should print "Permissions added: team.manage → COO, DIRECTOR_AGENCY_OPS, SENIOR_AM" the first time (nothing on later runs). **Module 52:** `db:seed:desk` should print "Permissions added: dashboard.virtual_ops → COO, DIRECTOR_VIRTUAL_OPS, POD_LEADER" and "dashboard.agency_ops → COO, DIRECTOR_AGENCY_OPS, SENIOR_AM" the first time; until it has run, nobody sees the Dashboards page. **Module 53 needs both database steps:** `db:push` adds the classification collections, and `db:seed:desk` should print "Permissions added" for `classification.set`, `classification.override` and `classification.flag` the first time; until it has run, nobody can classify or flag. **Module 54:** `db:seed:desk` should print "Plan figures entered: CORE, GROWTH, COMPLETE" the first time (nothing on later runs, and a plan someone has already changed is left alone). **Module 55 needs both database steps:** `db:push` adds the price list and the charge fields, and `db:seed:desk` should print "Overage prices entered: COI, ENDORSEMENT, RENEWAL, REMARKETING, NEW_BUSINESS_SUBMISSION, QUOTE_MANAGEMENT" the first time (nothing on later runs). **Module 56 needs both database steps:** `db:push` adds the credit collections and their unique key, and `db:seed:desk` should print "Permissions added: credits.adjust → COO, DIRECTOR_AGENCY_OPS" the first time. Each agency's credits start with the month they are first caught up (by the scheduled run or by opening its Usage line); earlier months are not issued. **Module 57:** `db:push` adds the agencies' overage settings and the request fields; the seed prints nothing new. Nothing changes for an agency until it requires approval. **Module 58 needs both database steps:** `db:push` adds the review steps and the new fields, and `db:seed:desk` should print "Permissions added: charges.approve → COO, DIRECTOR_AGENCY_OPS, SENIOR_AM" and "charges.price → COO, DIRECTOR_AGENCY_OPS", and "Charge limits set: COO $1,000, DIRECTOR_AGENCY_OPS $500, SENIOR_AM $100" the first time; until it has run, nobody can approve charges. **Modules 59 and 60 need both database steps:** `db:push` adds the categories, the ladder steps and their fields; `db:seed:desk` should print "Document categories: GENERAL, POLICY, …" (all eleven), "Documents categorised: N" (every file already attached) and "Escalation ladders: STANDARD, URGENT, EXPIRING" the first time. **Until it has run, no file can be attached** (there are no categories to choose) **and no alert is sent** (the ladders are empty). On the first check after it, requests already well past their due time climb to their step on the new ladder and email the Director of Virtual Operations and the COO, including the demo's overdue requests until the demo is removed. **Module 61:** `db:push` adds the in-app notifications and preferences collections and one field on credit lots; the seed prints nothing new. From then on, **whoever sends a request receives a confirmation email** (each person can turn it off), and on the next scheduled run, agencies with remarketing credits expiring within 30 days have their Owner / Admins and authorisers told once.
 
 | # | Step | Why |
 |---|---|---|
@@ -269,6 +278,8 @@ Each one has a working placeholder, and can be changed on screen unless noted.
 - **Audit log retention.** Audit entries are kept indefinitely. Is there a retention period, or a need for archiving?
 - **The urgent and expiring escalation ladders** (Module 60) are proposals: urgent requests 1 hour before, escalated 1 hour over, the COO after 1 day; expiring policies the Account Manager 4 hours before, escalated 2 hours over. "Expiring" means the policy expires within 30 days. All of it can be changed on the Escalation ladder screen except the 30 days.
 - **The sensitivity each new document category suggests** (Module 59): Quotes, Applications, Loss Runs, Proposals and Underwriting suggest Policy documents; Certificates and Agency Internal suggest General. Applications and underwriting files often hold personal or financial details. Should those two suggest Personal?
+- **Notification defaults** (Module 61): which kinds are emailed as well as shown in-app unless a person changes it (Section 2), and whether a confirmation email for every request is wanted, or in-app only.
+- **Workload and capacity alerts** (Module 61) are not built: they need a rule, for example "a pod's unassigned work passes N" or "a VA has more than N open requests", and who is told. The Virtual Operations dashboard shows capacity meanwhile.
 - **The demo** (Section 6). Should it be loaded on the shared database for your review? It creates working sign-ins, including an Operations Manager, so this is your call.
 
 ---
@@ -294,7 +305,7 @@ These were recorded module by module in the build plan. None blocks go-live.
 - An agency can't edit a request's title or details after sending it. They add a note instead.
 - The agency's Overview page has no "needs your attention" count yet; that count is on the Requests page and in the email.
 - Messages can't be edited, deleted or carry attachments. Files belong on a request.
-- There's no unread-message count in the menu, and pages don't refresh by themselves; they update on each action or reload.
+- There's no unread-message count in the menu (the bell counts notifications, including new messages), and pages don't refresh by themselves; they update on each action or reload.
 
 **Desk team**
 - The sharing of a document (internal or agency-visible) can't be changed after upload.
@@ -310,8 +321,14 @@ These were recorded module by module in the build plan. None blocks go-live.
 
 **Email**
 - Emails are sent while the action happens, so a slow email provider slows that action. A failed email is recorded, but not retried.
-- There are no personal email settings (turning some off, or a daily digest).
-- Sharing a note with the agency sends no email. Asking the agency for something does.
+- Each person chooses email and in-app per kind (Module 61), but there is no daily digest.
+- Sharing a note with the agency is in-app only by default; each agency user can turn on its email.
+
+**Notifications**
+- The bell refreshes every minute and when the page regains focus; there are no browser or phone push notifications.
+- In-app notifications are kept indefinitely for now (retention is Modules 65–66).
+- No workload and capacity alerts yet (Section 5), and upcoming-renewal notices come with the automatic renewal work (Module 63).
+- Credits expiring are announced once per batch, 30 days ahead; the agency can't see its credit balance in The Desk yet.
 
 **Imports**
 - At the largest allowed file size, saving takes about a minute and undoing about two. A host with a short request time limit could cut these off. An undo can be repeated, but your host's limit is worth checking.
@@ -351,6 +368,7 @@ Suggested order:
 | Task changes (every route, rule and future AI) | `lib/desk/tasks.ts` |
 | Service levels and the business-hours clock | `lib/desk/service-levels.ts`, `lib/desk/business-time.ts` |
 | Alerts and their schedule | `lib/desk/alerts.ts`, `lib/desk/escalation-ladder.ts` (the ladders), `lib/desk/alert-schedule.ts`, `instrumentation.ts` |
+| Notifications: who is told, email and in-app | `lib/desk/notifications.ts` (sending), `lib/desk/notification-catalogue.ts` (each kind: side, mandatory, financial, defaults), `lib/desk/inbox.ts` (the list and preferences) |
 | Menus and which roles see what | `lib/desk/navigation.ts` |
 | Defaults and the demo | `lib/desk/defaults.ts`, `lib/desk/demo.ts` |
 | Pages | `app/(desk)/desk` (agency), `app/(desk)/desk-ops` (team), `app/(main)/super-admin/desk` (setup) |
@@ -363,4 +381,5 @@ Points to know:
 - **Notes and documents are internal unless marked shared,** so a mistake hides information instead of leaking it.
 - **Another agency's record answers "not found",** not "forbidden".
 - **Request history is append-only.**
+- **Every new notification kind goes in the catalogue** (`lib/desk/notification-catalogue.ts`) with its side. The sender refuses anyone on the wrong side, another agency's users, and unauthorised users for financial kinds, whatever the caller passes.
 - **Run tests with Desk email off:** `DESK_EMAIL_NOTIFICATIONS=off`, and an empty `RESEND_API_KEY`. The tests use their own temporary records, which they remove. Run them on a local test database, not the live one: the document-categories and escalation-ladder suites refuse anything else, and the alerts suite needs the default ladders.

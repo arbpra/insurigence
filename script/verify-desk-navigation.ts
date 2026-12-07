@@ -46,11 +46,11 @@ async function wipe() {
     ok('agency admin, producer, CSR → /dashboard', ['ADMIN', 'AGENT', 'CSR'].every((r) => landingPath(r) === '/dashboard'));
 
     console.log('Sidebars per role');
-    ok('agency admin sees Import and Team access', labels('AGENCY', 'ADMIN') === 'Overview, Requests, New request, Accounts, Import, Messages, Team access');
-    ok('producer does not', labels('AGENCY', 'AGENT') === 'Overview, Requests, New request, Accounts, Messages');
+    ok('agency admin sees Import and Team access', labels('AGENCY', 'ADMIN') === 'Overview, Requests, New request, Accounts, Import, Messages, Team access, Notifications');
+    ok('producer does not', labels('AGENCY', 'AGENT') === 'Overview, Requests, New request, Accounts, Messages, Notifications');
     ok('CSR does not', labels('AGENCY', 'CSR') === labels('AGENCY', 'AGENT'));
-    ok('VA: overview, queue and own tasks only', labels('OPS', 'DESK_VA') === 'Overview, Pod queue, My tasks');
-    ok('Account Manager adds agencies, messages, turnaround, charges', labels('OPS', 'ACCOUNT_MANAGER') === 'Overview, Pod queue, My tasks, Agencies, Messages, Turnaround, Charges');
+    ok('VA: overview, queue, own tasks and notifications only', labels('OPS', 'DESK_VA') === 'Overview, Pod queue, My tasks, Notifications');
+    ok('Account Manager adds agencies, messages, turnaround, charges', labels('OPS', 'ACCOUNT_MANAGER') === 'Overview, Pod queue, My tasks, Agencies, Messages, Turnaround, Charges, Notifications');
     ok('Operations Manager sees every operations page', navFor('OPS', 'DESK_ADMIN').length === DESK_NAV.OPS.length);
     ok('Super Admin sees every operations page', navFor('OPS', 'SUPER_ADMIN').length === DESK_NAV.OPS.length);
     ok('Desk setup lists 11 pages for the Super Admin, 10 for an Operations Manager / COO (Positions is for the Super Admin only)', navFor('ADMIN', 'SUPER_ADMIN').length === 11 && navFor('ADMIN', 'DESK_ADMIN').length === 10);

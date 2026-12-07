@@ -26,6 +26,7 @@ import { assertDeskPlatform } from './agency-setup';
 import { staffProfiles } from './staff-profile';
 import { recordAudit, type AuditAction } from './audit';
 import { DEFAULT_STAFF_SENSITIVITIES, SENSITIVITY_LABELS } from './need-to-know';
+import { notifyAccessChanged } from './notifications';
 import { CLOSED_STATUSES } from './task-filters';
 import { returnToQueue } from './task-release';
 
@@ -379,4 +380,11 @@ export async function setVaPermissions(db: Db, scope: DeskScope, userId: string,
     });
     await audit(tx, scope, ctx, 'permission.changed', 'User', userId, null, { from: before, to: next });
   });
+  // Module 61: a security notice to the VA.
+  const added = next.filter((g) => !before.includes(g)).map((g) => SENSITIVITY_LABELS[g].toLowerCase());
+  const removed = before.filter((g) => !next.includes(g)).map((g) => SENSITIVITY_LABELS[g].toLowerCase());
+  await notifyAccessChanged(db, [userId], scope.userId, [
+    added.length ? `You can now open ${added.join(' and ')} documents.` : '',
+    removed.length ? `You can no longer open ${removed.join(' and ')} documents.` : '',
+  ].filter(Boolean).join(' '));
 }

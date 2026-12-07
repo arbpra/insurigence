@@ -77,6 +77,7 @@ async function wipe() {
   await prisma.deskPosition.deleteMany({ where: { id: { in: positions } } });
   await prisma.deskJobRun.deleteMany({ where: { id: { in: [MARKER, `${TAG}-job`] } } });
   await prisma.deskNotification.deleteMany({ where: { OR: [{ agencyId }, { recipientId: userId }] } });
+  await prisma.deskInboxItem.deleteMany({ where: { OR: [{ agencyId }, { recipientId: userId }] } });
   await prisma.deskAuditLog.deleteMany({ where: { OR: [{ agencyId }, { actorId: userId }, { entityId: userId }] } });
   await prisma.session.deleteMany({ where: { userId } });
   await prisma.user.deleteMany({ where: { OR: [{ id: userId }, { email: { startsWith: TAG } }] } });
@@ -258,7 +259,9 @@ const agenciesOf = (s: DeskScope) => (s.kind === 'ACCOUNT_MANAGER' ? [...s.agenc
         setNotificationSender(null);
         process.env.DESK_EMAIL_NOTIFICATIONS = 'off';
       }
-      ok('a new request for the absent AM\'s agency is sent to them and to the cover', sent.includes(am1.email) && sent.includes(am2.email) && sent.length === 2, sent);
+      // Module 61: whoever sent it (the owner) is also sent a confirmation.
+      const staffSent = sent.filter((e) => e !== owner.email);
+      ok('a new request for the absent AM\'s agency is sent to them and to the cover', staffSent.includes(am1.email) && staffSent.includes(am2.email) && staffSent.length === 2, sent);
 
       // Covering the Senior AM gives their own agency, never what they supervise.
       const seniorCover = await arrangeCover(prisma, S.dao, { absentUserId: senior.id, coverUserId: am3.id, endsAt: new Date(Date.now() + DAY).toISOString() }, CTX);

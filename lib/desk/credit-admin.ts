@@ -11,6 +11,7 @@ import { can, DeskAccessError, isObjectId, type DeskScope, type GuardContext } f
 import { recordAudit } from './audit';
 import { classifyPendingBilling } from './billing-capture';
 import { adjustCreditLots, creditTerms, creditTotals, MAX_CREDIT_ADJUSTMENT, syncAllCredits, syncCredits } from './credits';
+import { noticeExpiringCredits } from './notifications';
 
 type Db = PrismaClient;
 
@@ -115,11 +116,13 @@ export const CREDIT_JOB_ID = 'credits';
  * (credits issued, a classification set). Recorded as a DeskJobRun, counts only.
  */
 export async function runCreditJob(db: Db, now = new Date(), jobId = CREDIT_JOB_ID) {
-  const result = { agencies: 0, issued: 0, expired: 0, classified: 0, failed: 0 };
+  const result = { agencies: 0, issued: 0, expired: 0, classified: 0, expiryNotices: 0, failed: 0 };
   let error: string | null = null;
   try {
     Object.assign(result, await syncAllCredits(db, now));
     result.classified = (await classifyPendingBilling(db)).classified;
+    // Module 61: authorised agency users are told once about credits expiring within 30 days.
+    result.expiryNotices = await noticeExpiringCredits(db, { now });
   } catch (err) {
     result.failed += 1;
     error = err instanceof Error ? err.message : String(err);

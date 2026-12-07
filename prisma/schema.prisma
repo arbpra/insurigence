@@ -1901,6 +1901,8 @@ model DeskCreditLot {
   expired   Int           @default(0)
   /// Taken away by an adjustment.
   removed   Int           @default(0)
+  /// Module 61: when the agency was told these credits expire soon.
+  expiryNoticeAt DateTime?
   createdAt DateTime      @default(now())
   updatedAt DateTime      @updatedAt
 
@@ -2156,6 +2158,21 @@ enum DeskNotificationEvent {
   /// Module 57: an overage needs the agency's authorisation, and nobody answered.
   OVERAGE_AUTH_REQUESTED
   OVERAGE_AUTH_UNANSWERED
+  /// Module 61. Agency: a request was received, moved on, or was cancelled;
+  /// the Desk team shared a document; remarketing credits expire soon.
+  REQUEST_CONFIRMED
+  REQUEST_UPDATED
+  DOCUMENT_SHARED
+  CREDITS_EXPIRING
+  /// Module 61. Staff: work moved away from you, ready for QA, sent back with
+  /// corrections, an internal note, an overage charge waiting for approval.
+  TASK_REASSIGNED
+  QA_READY
+  CORRECTIONS_REQUESTED
+  INTERNAL_NOTE
+  CHARGE_APPROVAL_NEEDED
+  /// Module 61. Either side: what you can see or do in The Desk changed.
+  ACCESS_CHANGED
 }
 
 /// SKIPPED: email isn't configured, so nothing was sent.
@@ -2171,7 +2188,8 @@ model DeskNotification {
   id          String                 @id @default(auto()) @map("_id") @db.ObjectId
   event       DeskNotificationEvent
   recipientId String                 @db.ObjectId
-  agencyId    String                 @db.ObjectId
+  /// Null for a notice about the person themselves (ACCESS_CHANGED for staff).
+  agencyId    String?                @db.ObjectId
   taskId      String?                @db.ObjectId
   messageId   String?                @db.ObjectId
   status      DeskNotificationStatus
@@ -2183,6 +2201,43 @@ model DeskNotification {
   @@index([recipientId, createdAt])
   @@index([taskId])
   @@index([agencyId, createdAt])
+}
+
+/// Module 61: one in-app notification for one person. Says what happened, in
+/// the same words as the email (no request text, notes or messages), and links
+/// to the page. Listed only while the person can still open what it is about.
+model DeskInboxItem {
+  id          String                @id @default(auto()) @map("_id") @db.ObjectId
+  recipientId String                @db.ObjectId
+  event       DeskNotificationEvent
+  agencyId    String?               @db.ObjectId
+  taskId      String?               @db.ObjectId
+  messageId   String?               @db.ObjectId
+  headline    String
+  detail      String
+  /// A path on this site, e.g. /desk/requests/<id>.
+  link        String
+  linkLabel   String
+  readAt      DateTime?
+  createdAt   DateTime              @default(now())
+
+  @@index([recipientId, createdAt])
+  @@index([recipientId, readAt])
+  @@index([taskId])
+}
+
+/// Module 61: one person's choice for one kind of notification. No row means
+/// the event's default (lib/desk/notification-catalogue.ts). Mandatory events
+/// ignore it.
+model DeskNotificationPreference {
+  id        String                @id @default(auto()) @map("_id") @db.ObjectId
+  userId    String                @db.ObjectId
+  event     DeskNotificationEvent
+  email     Boolean
+  inApp     Boolean
+  updatedAt DateTime              @updatedAt
+
+  @@unique([userId, event])
 }
 
 /// Append-only record of every Desk action: creates, changes, views and

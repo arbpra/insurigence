@@ -23,7 +23,7 @@ import { notForAgencies } from './task-queue';
 import { statusMoves } from './task-statuses';
 import { CLOSED_STATUSES, NOT_FOLLOW_UP, TOP_LEVEL, UNASSIGNED, UNROUTED } from './task-filters';
 import { taskDocumentsFor } from './task-documents';
-import { notifyAgencyNote, notifyEscalated, notifyStatusChanged, notifyTaskAssigned, notifyTaskCreated } from './notifications';
+import { notifyEscalated, notifyStatusChanged, notifyTaskAssigned, notifyTaskCreated, notifyTaskNote } from './notifications';
 
 type Db = PrismaClient;
 
@@ -497,9 +497,14 @@ export async function submitSubtask(db: Db, scope: DeskScope, parentId: string, 
   return viewById(db, scope, task.id);
 }
 
+/** What a change is measured from, for its notifications (Module 61). Read before the change; the change itself checks access. */
+const before = async (db: Db, taskId: string) =>
+  isObjectId(taskId) ? db.task.findUnique({ where: { id: taskId }, select: { status: true, assigneeId: true } }) : null;
+
 export async function setTaskStatus(db: Db, scope: DeskScope, taskId: string, body: Record<string, unknown>, ctx: GuardContext = {}) {
+  const was = await before(db, taskId);
   const task = await changeTaskStatus(db, scope, taskId, body.status as string, { reason: body.reason as string | null }, ctx);
-  await notifyStatusChanged(db, task, scope.userId);
+  await notifyStatusChanged(db, task, scope.userId, was?.status ?? null);
   return viewById(db, scope, task.id);
 }
 
@@ -512,8 +517,9 @@ export async function authoriseTask(db: Db, scope: DeskScope, taskId: string, bo
 export async function setTaskAssignee(db: Db, scope: DeskScope, taskId: string, body: Record<string, unknown>, ctx: GuardContext = {}) {
   // Null means unassign, so a missing or malformed person mustn't be read as that.
   if (body.assigneeId !== null && !isObjectId(body.assigneeId)) throw bad('Choose who to assign, or null to unassign.');
+  const was = await before(db, taskId);
   const task = await assignTask(db, scope, taskId, body.assigneeId, ctx);
-  await notifyTaskAssigned(db, task, scope.userId);
+  await notifyTaskAssigned(db, task, scope.userId, was?.assigneeId ?? null);
   return viewById(db, scope, task.id);
 }
 
@@ -551,6 +557,8 @@ export async function reviewTaskFields(db: Db, scope: DeskScope, taskId: string,
 
 export async function postTaskNote(db: Db, scope: DeskScope, taskId: string, body: Record<string, unknown>, ctx: GuardContext = {}) {
   const { task, resumed } = await addTaskNote(db, scope, taskId, { body: body.body as string, visibility: body.visibility as string | null }, ctx);
-  if (scope.kind === 'AGENCY') await notifyAgencyNote(db, task, scope.userId, resumed);
+  await notifyTaskNote(db, task, scope.userId, {
+    fromAgency: scope.kind === 'AGENCY', visibility: scope.kind === 'AGENCY' || body.visibility === 'AGENCY' ? 'AGENCY' : 'INTERNAL', resumed,
+  });
   return { task: await viewById(db, scope, task.id), resumed };
 }

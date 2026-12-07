@@ -38,7 +38,7 @@ export const AREA_TITLES: Record<DeskArea, string> = {
 export type DeskIcon =
   | 'home' | 'inbox' | 'plus' | 'users' | 'upload' | 'chat' | 'shield'
   | 'queue' | 'check' | 'building' | 'layers' | 'chart' | 'receipt'
-  | 'staff' | 'route' | 'calendar' | 'repeat' | 'gauge';
+  | 'staff' | 'route' | 'calendar' | 'repeat' | 'gauge' | 'bell';
 
 export interface DeskNavItem {
   label: string;
@@ -115,6 +115,7 @@ export const DESK_NAV: Record<DeskArea, readonly DeskNavItem[]> = {
     { label: 'Import', href: '/desk/import', icon: 'upload', module: 25, summary: 'Upload your book of business from any AMS export.', roles: ['ADMIN'] },
     { label: 'Messages', href: '/desk/messages', icon: 'chat', module: 36, summary: 'Conversation with your Account Manager.' },
     { label: 'Team access', href: '/desk/team', icon: 'shield', module: 23, summary: 'Who in your agency sees which accounts.', roles: ['ADMIN'] },
+    { label: 'Notifications', href: '/desk/notifications', icon: 'bell', module: 61, summary: 'What happened on your requests, and how you are told.' },
   ],
   OPS: [
     { label: 'Overview', href: '/desk-ops', icon: 'home', module: 34, summary: 'Open, due-soon and overdue work across your agencies.' },
@@ -128,6 +129,7 @@ export const DESK_NAV: Record<DeskArea, readonly DeskNavItem[]> = {
     { label: 'Turnaround', href: '/desk-ops/metrics', icon: 'chart', module: 42, summary: 'Turnaround by pod, VA and agency, in business time.', permissions: ['turnaround.view'], kinds: MANAGED },
     { label: 'Charges', href: '/desk-ops/charges', icon: 'receipt', module: 58, summary: 'Overage charges to review and approve, adjust or waive; flags on completed work (for a Pod Leader, flags to verify in the pods they lead).', permissions: ['charges.approve', 'charges.price', 'requests.classify'], kinds: MANAGED, anyLead: true },
     { label: 'Usage & audit', href: '/desk-ops/usage', icon: 'receipt', module: 43, summary: 'Monthly usage against plan allowances, and the audit log.', permissions: ['usage.view', 'audit.view'], kinds: ALL_AGENCIES },
+    { label: 'Notifications', href: '/desk-ops/notifications', icon: 'bell', module: 61, summary: 'Your notifications, and how you are told.' },
   ],
   ADMIN: [
     { label: 'Overview', href: '/super-admin/desk', icon: 'home', module: 14, summary: 'Desk setup at a glance.' },
