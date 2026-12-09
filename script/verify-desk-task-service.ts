@@ -133,7 +133,8 @@ async function wipe() {
     const renewalNoPolicy = await createTask(prisma, sAdminA, { type: 'RENEWAL', title: 'Renewal, policy unknown', insuredId: iA.id });
     ok('renewal without a policy: target recorded, no guessed due date', !!renewalNoPolicy.slaTarget && renewalNoPolicy.dueAt === null);
     const acord = await createTask(prisma, sAdminA, { type: 'ACORD', title: 'ACORD 25' });
-    ok('ACORD (no target yet, D5): no due date; still routed to Pod 1', acord.dueAt === null && acord.slaTarget === null && acord.podId === SERVICE);
+    // D5 was given on 24 November (Module 62): 1 business day.
+    ok('ACORD: 1 business day (D5, Module 62); routed to Pod 1', !!acord.dueAt && (acord.slaTarget as { businessDays?: number } | null)?.businessDays === 1 && acord.podId === SERVICE);
     const other = await createTask(prisma, sAdminA, { type: 'OTHER', title: 'Question' });
     ok('"Other" stays unrouted for the AM to triage', other.podId === null && (await events(other.id)).every((e) => e.kind !== 'ROUTED'));
     const urgent = await createTask(prisma, sAdminA, { type: 'COI', title: 'Urgent', priority: 'URGENT' });

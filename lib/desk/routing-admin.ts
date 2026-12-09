@@ -14,7 +14,7 @@ import { Prisma, SlaTargetKind, TaskComplexity, TaskPriority, TaskType, type Pri
 import { DeskAccessError, isObjectId, type DeskScope, type GuardContext } from './access';
 import { assertDeskPlatform } from './agency-setup';
 import { recordAudit } from './audit';
-import { describeTarget, pickServiceLevelTarget, TASK_TYPE_LABELS, validateTarget } from './service-levels';
+import { describeTarget, MAX_FOLLOW_UP_DAYS, pickServiceLevelTarget, TASK_TYPE_LABELS, validateTarget } from './service-levels';
 
 type Db = PrismaClient;
 
@@ -44,6 +44,7 @@ const targetView = (t: ServiceLevelTarget) => ({
   id: t.id, taskType: t.taskType, complexity: t.complexity, priority: t.priority, agencyId: t.agencyId, kind: t.kind,
   businessHours: t.businessHours, businessDays: t.businessDays,
   opensDaysBeforeExpiration: t.opensDaysBeforeExpiration, dueDaysBeforeExpiration: t.dueDaysBeforeExpiration,
+  followUpBusinessDays: t.followUpBusinessDays ?? null,
   note: t.note, description: describeTarget(t),
 });
 
@@ -142,6 +143,8 @@ export interface TargetInput {
   businessDays?: unknown;
   opensDaysBeforeExpiration?: unknown;
   dueDaysBeforeExpiration?: unknown;
+  /** Module 62: business days between follow-ups while waiting on the carrier or insured; empty = none. */
+  followUpBusinessDays?: unknown;
   note?: unknown;
 }
 
@@ -162,6 +165,9 @@ function parseValues(input: TargetInput) {
     businessDays: business ? whole(input.businessDays, 'Business days', MAX_DAYS) : null,
     opensDaysBeforeExpiration: business ? null : whole(input.opensDaysBeforeExpiration, 'Opening days', MAX_DAYS),
     dueDaysBeforeExpiration: business ? null : whole(input.dueDaysBeforeExpiration, 'Due days', MAX_DAYS),
+    // Module 62: empty = no follow-ups.
+    followUpBusinessDays: input.followUpBusinessDays === undefined || input.followUpBusinessDays === null || input.followUpBusinessDays === ''
+      ? null : whole(input.followUpBusinessDays, 'Follow-up days', MAX_FOLLOW_UP_DAYS),
   };
   const problem = validateTarget(values);
   if (problem) throw bad(problem);

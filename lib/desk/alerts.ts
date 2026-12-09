@@ -28,6 +28,7 @@ import { addBusinessMinutes, loadBusinessCalendar } from './business-time';
 import { ladderFor, loadLadders, longestLead, sentMinutes, stepsDue } from './escalation-ladder';
 import { alertKind, autoEscalationReason, type AlertKind } from './escalation-view';
 import { notificationsOff, sendLadderAlert } from './notifications';
+import { runFollowUpReminders } from './chasing';
 import { chaseUnansweredAuthorisations } from './overage-authorisation';
 import { closeEndedCovers } from './supervision';
 import { WAITING_STATUSES } from './task-statuses';
@@ -60,6 +61,8 @@ export interface AlertRunResult {
   autoEscalated: number;
   emails: number;
   failed: number;
+  /** Module 62: follow-up reminders sent (requests waiting on the carrier or insured). */
+  followUps?: number;
   /** Covers for absent Account Managers that ended since the last check (Module 50); only when any did. */
   coversClosed?: number;
   /** Module 57: authorisation requests passed to the Account Manager. */
@@ -148,7 +151,8 @@ export async function runAlertCheck(
     const tasks = await db.task.findMany({
       where: {
         status: { notIn: ['COMPLETED', 'CANCELLED', ...WAITING_STATUSES] },
-        dueAt: { lt: horizon },
+        // `not: null`: a due date stored as empty would otherwise match "before the horizon".
+        dueAt: { lt: horizon, not: null },
         OR: [{ slaPausedAt: null }, { slaPausedAt: { isSet: false } }],
         ...(opts.agencyIds ? { agencyId: { in: opts.agencyIds } } : {}),
       },
@@ -158,14 +162,16 @@ export async function runAlertCheck(
     });
     result.checked = tasks.length;
     for (const { policy, ...task } of tasks) {
-      const ladder = ladderFor(task, policy?.expirationDate, now);
-      const steps = ladders[ladder];
-      const due = stepsDue(steps, sentMinutes(task), now, task.dueAt!, cal);
-      if (!due.length) continue;
-      const step = due[due.length - 1];
-      const escalating = steps.find((s) => s.escalates) ?? null;
-      const kind = alertKind(step.minutes, escalating?.minutes ?? null);
+      // Everything per request inside the try: one bad request mustn't stop the check for the rest.
       try {
+        if (!task.dueAt) continue;
+        const ladder = ladderFor(task, policy?.expirationDate, now);
+        const steps = ladders[ladder];
+        const due = stepsDue(steps, sentMinutes(task), now, task.dueAt, cal);
+        if (!due.length) continue;
+        const step = due[due.length - 1];
+        const escalating = steps.find((s) => s.escalates) ?? null;
+        const kind = alertKind(step.minutes, escalating?.minutes ?? null);
         const reachedEscalation = escalating && step.minutes >= escalating.minutes ? escalating : null;
         const { claimed, autoEscalated, eventId } = await climb(db, task, ladder, step, kind, reachedEscalation, now);
         if (!claimed) continue;
@@ -191,6 +197,16 @@ export async function runAlertCheck(
       result.failed += 1;
       firstError ??= err instanceof Error ? err.message : String(err);
       console.error('[desk/alerts] chasing authorisations failed', err);
+    }
+    // Module 62: follow-ups due with the carrier or insured.
+    try {
+      const follow = await runFollowUpReminders(db, { now, agencyIds: opts.agencyIds });
+      if (follow.reminded) result.followUps = follow.reminded;
+      if (follow.failed) { result.failed += follow.failed; firstError ??= 'a follow-up reminder failed'; }
+    } catch (err) {
+      result.failed += 1;
+      firstError ??= err instanceof Error ? err.message : String(err);
+      console.error('[desk/alerts] follow-up reminders failed', err);
     }
   } catch (err) {
     firstError ??= err instanceof Error ? err.message : String(err);

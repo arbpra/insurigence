@@ -6,6 +6,7 @@ import type { TaskStatus } from '@prisma/client';
 import { dayLabel } from '@/lib/desk/account-form';
 import { daysLeftLabel } from '@/lib/desk/dashboard-view';
 import { PRIORITY_BADGE, dueLabel, type DueTone } from '@/lib/desk/queue-view';
+import { WaitingContext } from '@/components/desk/queue/WaitingContext';
 import {
   AGENCY_ACCOUNTS_PAGE_SIZE, AGENCY_WORK_PAGE_SIZE, AGENCY_WORK_VIEWS, AM_ROLE_LABELS, agencyWorkAddress, agencyWorkQuery,
   type AgencyWorkFilters, type AgencyWorkView,
@@ -30,6 +31,7 @@ interface Summary {
 interface Task {
   id: string; reference: number; title: string; typeLabel: string; status: TaskStatus; statusLabel: string; priority: keyof typeof PRIORITY_BADGE | string;
   insured: Ref | null; assignee: Ref | null; pod: Ref | null; dueAt: string | null; waitingSince: string | null; completedAt: string | null;
+  createdAt: string; policy?: { expirationDate: string | null } | null; followUpDueAt?: string | null;
 }
 interface Account { id: string; name: string; dba: string | null; status: 'ACTIVE' | 'INACTIVE'; city: string | null; state: string | null; policyCount: number; openTasks?: number }
 
@@ -241,6 +243,7 @@ export function AgencyDetail({ agencyId, initial }: { agencyId: string; initial:
                           <span className="inline-block px-2 py-0.5 rounded-full bg-slate-100 text-slate-800 font-medium" data-testid="desk-agency-task-status">{t.statusLabel}</span>
                           {PRIORITY_BADGE[t.priority as keyof typeof PRIORITY_BADGE] && <span className="ml-1 inline-block px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-medium">{PRIORITY_BADGE[t.priority as keyof typeof PRIORITY_BADGE]}</span>}
                           <p className={`mt-1 ${TONE[due.tone]}`} data-testid="desk-agency-task-due">{t.status === 'COMPLETED' && t.completedAt ? `Completed ${dayLabel(t.completedAt)}` : due.text}</p>
+                          <WaitingContext task={t} now={now} className="mt-0.5 sm:justify-end" />
                         </div>
                       </li>
                     );

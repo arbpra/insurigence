@@ -684,3 +684,22 @@ export async function noticeExpiringCredits(db: Db, opts: { now?: Date; agencyId
   }
   return told;
 }
+
+// ── Module 62 ──
+
+/** A follow-up with the carrier or insured is due: whoever has the request, else its Account Manager (else the Operations Managers). */
+export async function notifyFollowUpDue(db: Db, task: NotifiableTask, info: { waitedBusinessDays: number | null }): Promise<void> {
+  await safely('follow-up', async () => {
+    const open = canOpen(db, task.id);
+    const people = await firstReachable(db, [[task.assigneeId], [task.amId]], '', async (scope) => scope.kind !== 'AGENCY' && open(scope));
+    if (!people.length) return;
+    const agency = await agencyName(db, task.agencyId);
+    const who = task.status === 'WAITING_ON_INSURED' ? 'the insured' : 'the carrier';
+    const waited = info.waitedBusinessDays ? ` for ${info.waitedBusinessDays} business day${info.waitedBusinessDays === 1 ? '' : 's'}` : '';
+    await deliver(db, { event: 'FOLLOW_UP_DUE', agencyId: task.agencyId, taskId: task.id }, people, () => ({
+      headline: `Follow up on request #${task.reference}`,
+      detail: `A request for ${agency} (${TASK_TYPE_LABELS[task.type]}) has been waiting on ${who}${waited}. It's time to follow up with them.`,
+      actionUrl: staffTaskUrl(task.id), actionLabel: 'Open the request',
+    }));
+  });
+}

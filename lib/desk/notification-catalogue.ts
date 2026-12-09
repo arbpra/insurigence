@@ -40,6 +40,7 @@ export const NOTIFICATION_KINDS: Record<DeskNotificationEvent, NotificationKind>
   INTERNAL_NOTE: { label: 'Internal note', description: 'A colleague added an internal note on a request you have or look after.', group: 'Requests', side: 'STAFF', email: false, inApp: true },
   QA_READY: { label: 'Ready for QA review', description: 'A request you look after was sent to QA review.', group: 'Requests', side: 'STAFF', email: true, inApp: true },
   CORRECTIONS_REQUESTED: { label: 'Corrections requested', description: 'QA review sent your request back for corrections.', group: 'Requests', side: 'STAFF', email: true, inApp: true },
+  FOLLOW_UP_DUE: { label: 'Follow-up due', description: 'Time to follow up with the carrier or insured on a request waiting on them.', group: 'Deadlines', side: 'STAFF', email: true, inApp: true },
   TASK_DUE_SOON: { label: 'Due soon', description: 'A request reaches its internal target soon.', group: 'Deadlines', side: 'STAFF', email: true, inApp: true },
   TASK_OVERDUE: { label: 'Overdue', description: 'A request passed its internal target.', group: 'Deadlines', side: 'STAFF', mandatory: 'deadline', email: true, inApp: true },
   TASK_ESCALATED: { label: 'Escalated', description: 'A request was escalated, by hand or by the escalation ladder.', group: 'Deadlines', side: 'STAFF', mandatory: 'deadline', email: true, inApp: true },

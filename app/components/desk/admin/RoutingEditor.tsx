@@ -33,9 +33,10 @@ interface TargetDraft {
   opens: string;
   due: string;
   note: string;
+  followUp: string;
 }
 
-const emptyDraft = (): TargetDraft => ({ complexity: '', priority: '', kind: 'BUSINESS_TIME', unit: 'days', amount: '', opens: '', due: '', note: '' });
+const emptyDraft = (): TargetDraft => ({ complexity: '', priority: '', kind: 'BUSINESS_TIME', unit: 'days', amount: '', opens: '', due: '', note: '', followUp: '' });
 
 const toDraft = (t: TargetRow): TargetDraft => ({
   id: t.id,
@@ -47,6 +48,7 @@ const toDraft = (t: TargetRow): TargetDraft => ({
   opens: t.opensDaysBeforeExpiration === null ? '' : String(t.opensDaysBeforeExpiration),
   due: t.dueDaysBeforeExpiration === null ? '' : String(t.dueDaysBeforeExpiration),
   note: t.note ?? '',
+  followUp: t.followUpBusinessDays == null ? '' : String(t.followUpBusinessDays),
 });
 
 const num = (text: string) => (text.trim() === '' ? null : Number(text));
@@ -96,6 +98,7 @@ export function RoutingEditor() {
         businessDays: business && d.unit === 'days' ? num(d.amount) : null,
         opensDaysBeforeExpiration: business ? null : num(d.opens),
         dueDaysBeforeExpiration: business ? null : num(d.due),
+        followUpBusinessDays: num(d.followUp),
         note: d.note,
       }),
     });
@@ -229,6 +232,10 @@ export function RoutingEditor() {
                       </div>
                     </>
                   )}
+                  <div className="sm:col-span-3">
+                    <label className={LABEL} htmlFor="targetFollowUp">Follow up every (business days) while waiting on the carrier or insured</label>
+                    <input id="targetFollowUp" type="number" min="1" max="30" step="1" placeholder="No reminders" className={`${INPUT} sm:max-w-xs`} value={editing.followUp} onChange={(e) => setDraft({ followUp: e.target.value })} data-testid="desk-target-follow-up" />
+                  </div>
                   <div className="sm:col-span-3">
                     <label className={LABEL} htmlFor="targetNote">Note</label>
                     <input id="targetNote" maxLength={300} className={INPUT} value={editing.note} onChange={(e) => setDraft({ note: e.target.value })} />

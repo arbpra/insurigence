@@ -78,6 +78,14 @@ export function eventLines(e: StaffEvent): string[] {
     ];
   }
   if (e.kind === 'RESTRICTED') return restrictedLines(e.details);
+  if (e.kind === 'FOLLOW_UP_DUE') {
+    // Module 62: how long it has waited, and when the next reminder comes.
+    const lines: string[] = [];
+    const waited = e.details.waitedBusinessDays;
+    if (typeof waited === 'number') lines.push(`Waiting ${waited} business ${waited === 1 ? 'day' : 'days'} so far`);
+    if (typeof e.details.nextAt === 'string') lines.push(`Next reminder ${new Date(e.details.nextAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })}`);
+    return lines;
+  }
   if (e.kind === 'ROUTED' && typeof e.details.toName === 'string') return [`From ${typeof e.details.fromName === 'string' ? e.details.fromName : 'no pod'}`];
   return [];
 }
@@ -108,6 +116,8 @@ export function eventTitle(e: StaffEvent): string {
         : e.details.automatic === 'overdue' ? 'Overdue alert sent'
           : e.details.automatic === 'escalated' ? 'Escalation alert sent' : 'Alert sent';
     case 'DEESCALATED': return 'Escalation cleared';
+    case 'FOLLOW_UP_DUE':
+      return e.details.status === 'WAITING_ON_INSURED' ? 'Follow-up due with the insured' : 'Follow-up due with the carrier';
     case 'SUBTASK_CREATED': {
       const what = e.details.followUp === true ? 'Follow-up' : 'Subtask';
       const verb = e.details.followUp === true ? 'created' : 'added';

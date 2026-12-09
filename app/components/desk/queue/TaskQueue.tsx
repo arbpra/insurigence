@@ -9,6 +9,7 @@ import {
   MINE_VIEWS, PRIORITY_BADGE, QUEUE_PAGE_SIZE, QUEUE_SORTS, dueLabel, hasQueueFilters, lastQueuePage, parseQueueFilters,
   queueApiQuery, queuePageQuery, type DueTone, type MineView, type QueueFilters, type QueueMode, type QueueSort,
 } from '@/lib/desk/queue-view';
+import { WaitingContext } from './WaitingContext';
 import { ApiError, api } from '@/components/desk/accounts/account-api';
 
 interface Row {
@@ -27,6 +28,9 @@ interface Row {
   dueAt: string | null;
   waitingSince: string | null;
   completedAt: string | null;
+  createdAt: string;
+  policy: { expirationDate: string | null } | null;
+  followUpDueAt?: string | null;
   parent: { id: string; reference: number } | null;
   followUp: boolean;
 }
@@ -299,6 +303,7 @@ export function TaskQueue({ mode, userId }: { mode: QueueMode; userId: string })
                     {task.complexity === 'COMPLEX' && <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">{COMPLEXITY_LABELS.COMPLEX}</span>}
                     {(mode === 'mine' || task.status !== 'NEW') && <span className="text-slate-700" data-testid="desk-queue-row-status">{task.statusLabel}</span>}
                     <span className={TONE[due.tone]} data-testid="desk-queue-row-due">{due.text}</span>
+                    <WaitingContext task={task} now={now} />
                     <span className="text-slate-500">{task.pod ? task.pod.name : 'Not yet routed'}</span>
                     {mode === 'mine' && task.assignee && !mineRow && <span className="text-slate-500">With {task.assignee.name}</span>}
                   </div>

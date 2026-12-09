@@ -6,6 +6,7 @@ import { useSearchParams } from 'next/navigation';
 import type { TaskStatus } from '@prisma/client';
 import { STATUS_LABELS } from '@/lib/desk/task-statuses';
 import { PRIORITY_BADGE, dueLabel, type DueTone } from '@/lib/desk/queue-view';
+import { WaitingContext } from '@/components/desk/queue/WaitingContext';
 import {
   EMPTY_WORKLOAD_FILTERS, WORKLOAD_SORTS, bulkSummary, hasWorkloadFilters, parseWorkloadFilters,
   workloadApiQuery, workloadPageQuery, type WorkloadFilters, type WorkloadSort,
@@ -19,6 +20,7 @@ interface Row {
   agency: { id: string; name: string }; insured: { id: string; name: string } | null;
   pod: { id: string; name: string } | null; assignee: { id: string; name: string } | null;
   dueAt: string | null; waitingSince: string | null; completedAt: string | null;
+  createdAt: string; policy: { expirationDate: string | null } | null; followUpDueAt?: string | null;
   escalated: boolean; escalationReason: string | null;
   parent: { id: string; reference: number } | null; followUp: boolean;
 }
@@ -294,7 +296,7 @@ export function WorkloadView() {
                     <td className="px-3 py-2">{row.pod?.name ?? <span className="text-amber-700">No pod yet</span>}</td>
                     <td className="px-3 py-2">{row.assignee?.name ?? <span className="text-slate-500">Nobody</span>}</td>
                     <td className="px-3 py-2">{row.statusLabel}</td>
-                    <td className={`px-3 py-2 ${TONE[due.tone]}`}>{due.text}</td>
+                    <td className={`px-3 py-2 ${TONE[due.tone]}`}>{due.text}<WaitingContext task={row} now={now} className="block text-xs mt-0.5" /></td>
                     <td className="px-3 py-2 min-w-[11rem]">
                       {open && !mine && (
                         <div className="flex flex-wrap gap-1">

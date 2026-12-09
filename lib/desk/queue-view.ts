@@ -148,5 +148,41 @@ export function dueLabel(
   return { text: `Due in ${span(left)}`, tone: left <= DUE_SOON_MS ? 'soon' : 'normal' };
 }
 
+/**
+ * Module 62: beside a waiting status, how long the request has been open in
+ * all (calendar time from when it was received, waiting included: the target
+ * clock leaves waiting out) and when its policy expires. Null when it isn't
+ * waiting. Expiration dates are calendar dates, read in UTC.
+ */
+export function waitingContext(
+  task: {
+    waitingSince: string | Date | null; createdAt: string | Date; status: TaskStatus;
+    policy?: { expirationDate: string | Date | null } | null; followUpDueAt?: string | Date | null;
+  },
+  now: Date,
+): { open: string; policy: string | null; policyTone: 'normal' | 'soon' | 'expired' | null; followUp: string | null } | null {
+  if (!task.waitingSince || task.status === 'COMPLETED' || task.status === 'CANCELLED') return null;
+  const open = `Open ${span(Math.max(0, now.getTime() - new Date(task.createdAt).getTime()))} in all`;
+  let policy: string | null = null;
+  let policyTone: 'normal' | 'soon' | 'expired' | null = null;
+  const exp = task.policy?.expirationDate ? new Date(task.policy.expirationDate) : null;
+  if (exp) {
+    const date = exp.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+    const today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+    const days = Math.round((Date.UTC(exp.getUTCFullYear(), exp.getUTCMonth(), exp.getUTCDate()) - today) / DAY);
+    if (days < 0) { policy = `Policy expired ${date}`; policyTone = 'expired'; }
+    else {
+      policy = `Policy expires ${date} (${days === 0 ? 'today' : days === 1 ? 'tomorrow' : `in ${days} days`})`;
+      policyTone = days <= 30 ? 'soon' : 'normal';
+    }
+  }
+  let followUp: string | null = null;
+  if (task.followUpDueAt) {
+    const left = new Date(task.followUpDueAt).getTime() - now.getTime();
+    followUp = left <= 0 ? 'Follow-up due now' : `Next follow-up in ${span(left)}`;
+  }
+  return { open, policy, policyTone, followUp };
+}
+
 /** Which priorities are worth a badge; Normal and Low aren't. */
 export const PRIORITY_BADGE: Partial<Record<TaskPriority, string>> = { URGENT: 'Urgent', HIGH: 'High' };

@@ -87,7 +87,8 @@ const tgt = (o: Partial<TargetLike> & Pick<TargetLike, 'taskType'>): TargetLike 
   {
     const withTarget = new Set(seeded.map((s) => s.taskType));
     const without = Object.values(TaskType).filter((t) => !withTarget.has(t)).sort().join(',');
-    ok('types with no client target: ACORD, LOSS_RUNS, OTHER, PROPOSAL_PREP, QA_REVIEW', without === 'ACORD,LOSS_RUNS,OTHER,PROPOSAL_PREP,QA_REVIEW');
+    // Module 62 entered the rest (ACORD, loss runs, proposals, QA review, other).
+    ok('every type has a client target', without === '');
   }
   ok('standard COI resolves to 4 business hours from the database',
     pickServiceLevelTarget(seeded, { type: 'COI', complexity: 'STANDARD', priority: 'NORMAL', agencyId: 'x' })?.businessHours === 4);

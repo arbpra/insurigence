@@ -12,7 +12,7 @@
  * Run with:  npx tsx script/verify-desk-routing.ts
  */
 import 'dotenv/config';
-import type { TaskType, UserRole } from '@prisma/client';
+import type { Prisma, TaskType, UserRole } from '@prisma/client';
 import { prisma } from '../lib/prisma';
 import { DeskAccessError, resolveDeskScope } from '../lib/desk/access';
 import { ensureDeskDefaults } from '../lib/desk/defaults';
@@ -24,9 +24,13 @@ let pass = 0, fail = 0;
 const ok = (n: string, c: boolean) => { c ? pass++ : fail++; console.log(`  ${c ? '✓' : '✗'} ${n}`); };
 
 const TAG = `m18test-${Date.now()}`;
-const FREE: TaskType = 'OTHER';           // no routing rule and no target is seeded for it
-const FREE_TARGET: TaskType = 'PROPOSAL_PREP'; // no target is seeded for it (D5)
+const FREE: TaskType = 'OTHER';           // no routing rule is seeded for it
+const FREE_TARGET: TaskType = 'PROPOSAL_PREP';
 const cleanup = { agencyIds: [] as string[], userIds: [] as string[], podIds: [] as string[] };
+// Since Module 62 every type has a client target. The Desk-wide ones for these two are parked for
+// the run and put back after: Other's taken out (the run makes its own), Proposal preparation's
+// switched off (so the seeder, run midway, still sees them and adds none).
+const parked = { free: [] as Prisma.ServiceLevelTargetCreateManyInput[], freeTargetIds: [] as string[] };
 
 /** Everything seeded, as text, leaving out what tests may write. */
 async function seededSnapshot() {
@@ -41,7 +45,9 @@ async function wipe() {
   await prisma.task.updateMany({ where: { agencyId }, data: { parentTaskId: null } });
   await prisma.task.deleteMany({ where: { agencyId } });
   await prisma.insuredAccount.deleteMany({ where: { agencyId } });
-  await prisma.serviceLevelTarget.deleteMany({ where: { OR: [{ agencyId }, { taskType: { in: [FREE, FREE_TARGET] } }] } });
+  await prisma.serviceLevelTarget.deleteMany({ where: { OR: [{ agencyId }, { taskType: { in: [FREE, FREE_TARGET] }, id: { notIn: parked.freeTargetIds } }] } });
+  if (parked.free.length) await prisma.serviceLevelTarget.createMany({ data: parked.free });
+  if (parked.freeTargetIds.length) await prisma.serviceLevelTarget.updateMany({ where: { id: { in: parked.freeTargetIds } }, data: { isActive: true } });
   await prisma.taskRoutingRule.deleteMany({ where: { taskType: FREE } });
   await prisma.deskAuditLog.deleteMany({ where: { OR: [{ agencyId }, { actorId: { in: cleanup.userIds } }] } });
   await prisma.pod.deleteMany({ where: { id: { in: cleanup.podIds } } });
@@ -52,6 +58,12 @@ async function wipe() {
 (async () => {
   const before = await seededSnapshot();
   try {
+    // Compared in memory: an unset field reads as null but isn't matched by a null filter.
+    const deskWide = (t: { agencyId: string | null; priority: string | null }) => t.agencyId === null && t.priority === null;
+    parked.free = (await prisma.serviceLevelTarget.findMany({ where: { taskType: FREE } })).filter(deskWide);
+    await prisma.serviceLevelTarget.deleteMany({ where: { id: { in: parked.free.map((t) => t.id!) } } });
+    parked.freeTargetIds = (await prisma.serviceLevelTarget.findMany({ where: { taskType: FREE_TARGET, isActive: true } })).filter(deskWide).map((t) => t.id);
+    await prisma.serviceLevelTarget.updateMany({ where: { id: { in: parked.freeTargetIds } }, data: { isActive: false } });
     const mkUser = async (n: string, role: UserRole, agencyId: string | null = null) => {
       const u = await prisma.user.create({ data: { email: `${TAG}-${n}@example.test`, role, agencyId, firstName: n, passwordHash: 'x' } });
       cleanup.userIds.push(u.id); return u;
@@ -133,6 +145,8 @@ async function wipe() {
     ok('new requests are unrouted', (await newTask({})).podId === null);
     ok('shown as unrouted', (await row(FREE)).podId === null);
     await ensureDeskDefaults(prisma);
+    // It adds Other's parked target back (the run has made none yet); out again until the end.
+    await prisma.serviceLevelTarget.deleteMany({ where: { taskType: FREE, id: { notIn: parked.free.map((t) => t.id!) }, isActive: true, note: 'Other work' } });
     ok('the seeder does not undo it', (await rule())?.isActive === false);
     await setRouting(prisma, scope, { taskType: FREE, podId: podA.id }, CTX);
     ok('routing it again switches it back on', (await rule())?.isActive === true && (await newTask({})).podId === podA.id);
@@ -231,7 +245,7 @@ async function wipe() {
     ok('seeded routing and targets are exactly as they were', await seededSnapshot() === before);
     const left = await prisma.user.count({ where: { email: { startsWith: TAG } } }) + await prisma.agency.count({ where: { id: { in: cleanup.agencyIds } } })
       + await prisma.pod.count({ where: { id: { in: cleanup.podIds } } }) + await prisma.taskRoutingRule.count({ where: { taskType: FREE } })
-      + await prisma.serviceLevelTarget.count({ where: { taskType: { in: [FREE, FREE_TARGET] } } });
+      + await prisma.serviceLevelTarget.count({ where: { taskType: { in: [FREE, FREE_TARGET] }, id: { notIn: [...parked.free.map((t) => t.id!), ...parked.freeTargetIds] } } });
     ok('temporary records removed', left === 0);
     console.log(`\n${pass} passed, ${fail} failed`);
     await prisma.$disconnect();

@@ -1196,6 +1196,8 @@ enum TaskEventKind {
   CLASS_FLAGGED
   /// That request was settled: the classification changed, or the flag was dismissed (Module 53). Internal.
   CLASS_FLAG_CLOSED
+  /// Module 62: a follow-up with the carrier or insured was due while waiting on them. Internal.
+  FOLLOW_UP_DUE
 }
 
 /// A unit of Desk work, always tied to an agency and, when applicable, an
@@ -1238,6 +1240,9 @@ model Task {
   /// Business minutes spent waiting so far (all completed waits). Turnaround
   /// reporting subtracts this; dueAt has already been pushed out by it.
   slaPausedMinutes Int           @default(0)
+  /// Module 62: while waiting on the carrier or the insured, when the next
+  /// follow-up with them is due (the target's followUpBusinessDays). Null otherwise.
+  followUpDueAt    DateTime?
 
   source           TaskSource    @default(AGENCY)
   createdById      String?       @db.ObjectId
@@ -1364,6 +1369,7 @@ model Task {
   @@index([insuredId])
   @@index([parentTaskId])
   @@index([status, dueAt])
+  @@index([followUpDueAt])
   @@index([agencyId, billingPeriod])
   @@index([chargeApproval, billingPeriod])
 }
@@ -1764,6 +1770,10 @@ model ServiceLevelTarget {
   opensDaysBeforeExpiration  Int?
   /// …and is due this many days before expiration.
   dueDaysBeforeExpiration    Int?
+
+  /// Module 62: while the request waits on the carrier or the insured, a
+  /// follow-up is due every this many business days (loss runs: 3). Null = none.
+  followUpBusinessDays       Int?
 
   note                       String?
   isActive                   Boolean         @default(true)
@@ -2173,6 +2183,8 @@ enum DeskNotificationEvent {
   CHARGE_APPROVAL_NEEDED
   /// Module 61. Either side: what you can see or do in The Desk changed.
   ACCESS_CHANGED
+  /// Module 62. Staff: time to follow up with the carrier or insured on a request waiting on them.
+  FOLLOW_UP_DUE
 }
 
 /// SKIPPED: email isn't configured, so nothing was sent.

@@ -80,6 +80,8 @@ function viewFor(scope: DeskScope, task: TaskRow, now: Date) {
     dueAt: task.dueAt,
     overdue: !!task.dueAt && task.dueAt < now && !task.slaPausedAt && !isClosed(task.status),
     waitingSince: task.slaPausedAt,
+    /** Module 62: the next follow-up with the carrier or insured, while waiting on them. */
+    followUpDueAt: task.followUpDueAt ?? null,
     escalated: task.escalated,
     createdAt: task.createdAt,
     startedAt: task.startedAt,

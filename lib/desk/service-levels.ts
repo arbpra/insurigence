@@ -36,8 +36,13 @@ export interface TargetLike {
   businessDays: number | null;
   opensDaysBeforeExpiration: number | null;
   dueDaysBeforeExpiration: number | null;
+  /** Module 62: a follow-up every this many business days while waiting on the carrier or insured. */
+  followUpBusinessDays?: number | null;
   isActive: boolean;
 }
+
+/** Module 62: the longest follow-up interval a target may set. */
+export const MAX_FOLLOW_UP_DAYS = 30;
 
 /**
  * The most specific active target for a task, or null when none applies.
@@ -79,8 +84,17 @@ export function targetSnapshot(t: TargetLike) {
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
-/** Plain-English target, e.g. "4 business hours" or "due 90 days before expiration (opens at 120)". */
-export function describeTarget(t: Pick<TargetLike, 'kind' | 'businessHours' | 'businessDays' | 'opensDaysBeforeExpiration' | 'dueDaysBeforeExpiration'>): string {
+/**
+ * Plain-English target, e.g. "4 business hours", "due 90 days before
+ * expiration (opens at 120)", or (Module 62) "4 business hours; follow up
+ * every 3 business days while waiting".
+ */
+export function describeTarget(t: Pick<TargetLike, 'kind' | 'businessHours' | 'businessDays' | 'opensDaysBeforeExpiration' | 'dueDaysBeforeExpiration' | 'followUpBusinessDays'>): string {
+  const base = describeDue(t);
+  return t.followUpBusinessDays ? `${base}; follow up every ${plural(t.followUpBusinessDays, 'business day')} while waiting` : base;
+}
+
+function describeDue(t: Pick<TargetLike, 'kind' | 'businessHours' | 'businessDays' | 'opensDaysBeforeExpiration' | 'dueDaysBeforeExpiration'>): string {
   if (t.kind === 'BEFORE_EXPIRATION') {
     const due = `due ${plural(t.dueDaysBeforeExpiration ?? 0, 'day')} before expiration`;
     return t.opensDaysBeforeExpiration ? `${due} (opens at ${t.opensDaysBeforeExpiration})` : due;
@@ -95,8 +109,10 @@ export function describeTarget(t: Pick<TargetLike, 'kind' | 'businessHours' | 'b
  * business-time targets need exactly one positive duration; expiration targets
  * need a due day, and an opening day no later than it.
  */
-export function validateTarget(t: Pick<TargetLike, 'kind' | 'businessHours' | 'businessDays' | 'opensDaysBeforeExpiration' | 'dueDaysBeforeExpiration'>): string | null {
+export function validateTarget(t: Pick<TargetLike, 'kind' | 'businessHours' | 'businessDays' | 'opensDaysBeforeExpiration' | 'dueDaysBeforeExpiration' | 'followUpBusinessDays'>): string | null {
   const pos = (n: number | null) => n !== null && Number.isInteger(n) && n > 0;
+  const followUp = t.followUpBusinessDays ?? null;
+  if (followUp !== null && (!pos(followUp) || followUp > MAX_FOLLOW_UP_DAYS)) return `Follow-ups must be every 1 to ${MAX_FOLLOW_UP_DAYS} business days, or none.`;
   if (t.kind === 'BUSINESS_TIME') {
     if ((t.businessHours !== null) === (t.businessDays !== null)) return 'Set either business hours or business days, not both.';
     if (!pos(t.businessHours ?? t.businessDays)) return 'The duration must be a whole number above zero.';

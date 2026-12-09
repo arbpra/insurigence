@@ -29,6 +29,7 @@ import {
   addBusinessMinutes, businessMinutesBetween, computeDueAt, extendForPause, loadBusinessCalendar, type BusinessCalendar,
 } from './business-time';
 import { nextTaskReference } from './sequence';
+import { followUpChange } from './chasing';
 import { pickServiceLevelTarget, targetSnapshot } from './service-levels';
 import { CLOSED_STATUSES, NOT_FOLLOW_UP, UNASSIGNED, UNROUTED } from './task-filters';
 import { returnToQueue } from './task-release';
@@ -431,6 +432,9 @@ export async function changeTaskStatus(
   // Service-level clock: stops when waiting starts, restarts (pushing the due time out) when it ends.
   const clock = clockChange(task, toStatus, now, calendar);
   Object.assign(data, clock.data);
+  // Module 62: waiting on the carrier or insured, the next follow-up with them.
+  const followUp = await followUpChange(db, task, toStatus, now, calendar);
+  if (followUp) data.followUpDueAt = followUp.followUpDueAt;
 
   // Billing: classified once, at completion; undone if the task is reopened.
   // Module 56: remarketing is counted in credits, which move inside the transaction below.
@@ -468,6 +472,7 @@ export async function changeTaskStatus(
   const agencyFacing = agencyStatus(from) !== agencyStatus(toStatus);
   const metadata: Record<string, unknown> = {
     ...(clock.meta ? { clock: clock.meta } : {}),
+    ...(followUp?.every ? { followUp: { every: followUp.every, dueAt: followUp.followUpDueAt!.toISOString() } } : {}),
     // The charge's pricing, never its amount: the history and audit log are read by people who may not see prices.
     ...(billing ? { billing: { class: billing.billingClass, reason: billing.reason, period: billing.billingPeriod, ...(charge ? { pricing: charge.pricing } : {}) } } : {}),
     ...(reopened ? { billingUndone: { class: reopened.billingClass, period: reopened.billingPeriod, ...(reopened.chargeApproval && reopened.chargeApproval !== 'PENDING' ? { approval: reopened.chargeApproval } : {}) } } : {}),

@@ -100,16 +100,20 @@ type DefaultTarget = {
   taskType: TaskType;
   complexity: TaskComplexity | null;
   note: string;
+  /** Module 62: follow-ups while waiting on the carrier or insured. */
+  followUpBusinessDays?: number;
 } & (
   | { kind: 'BUSINESS_TIME'; businessHours?: number; businessDays?: number }
   | { kind: 'BEFORE_EXPIRATION'; opensDaysBeforeExpiration: number; dueDaysBeforeExpiration: number }
 );
 
 /**
- * The client's initial internal targets (27 Oct 2026) — internal goals, not
- * customer guarantees. Types the client gave no target for (ACORD, Loss Runs,
- * Proposal Prep, QA Review, Other) get none: those tasks carry no target date
- * until an admin sets one (Module 18).
+ * The client's internal targets — internal goals, not customer guarantees:
+ * the first eleven from 27 October 2026, and (Module 62) those received on
+ * 24 November for ACORD, loss runs (initiation 4 business hours, then a
+ * follow-up every 3 business days while waiting), proposals, QA review and
+ * other work. The seed adds any that are missing, so an admin's own target
+ * for the same type and complexity is left alone.
  */
 export const DEFAULT_SERVICE_LEVELS: ReadonlyArray<DefaultTarget> = [
   { taskType: 'COI', complexity: 'STANDARD', kind: 'BUSINESS_TIME', businessHours: 4, note: 'Standard COI' },
@@ -123,6 +127,14 @@ export const DEFAULT_SERVICE_LEVELS: ReadonlyArray<DefaultTarget> = [
   { taskType: 'DOCUMENT_UPLOAD', complexity: null, kind: 'BUSINESS_TIME', businessDays: 1, note: 'Routine document request' },
   { taskType: 'RENEWAL', complexity: null, kind: 'BEFORE_EXPIRATION', opensDaysBeforeExpiration: 120, dueDaysBeforeExpiration: 90, note: 'Renewal outreach begins 90–120 days before expiration' },
   { taskType: 'REMARKETING', complexity: null, kind: 'BEFORE_EXPIRATION', opensDaysBeforeExpiration: 60, dueDaysBeforeExpiration: 45, note: 'Remarketing preparation 45–60 days before expiration' },
+  // Module 62 (24 Nov 2026).
+  { taskType: 'ACORD', complexity: null, kind: 'BUSINESS_TIME', businessDays: 1, note: 'ACORD form' },
+  { taskType: 'LOSS_RUNS', complexity: null, kind: 'BUSINESS_TIME', businessHours: 4, followUpBusinessDays: 3, note: 'Loss-run request sent within 4 business hours; follow up every 3 business days while waiting' },
+  { taskType: 'PROPOSAL_PREP', complexity: 'STANDARD', kind: 'BUSINESS_TIME', businessDays: 1, note: 'Standard proposal' },
+  { taskType: 'PROPOSAL_PREP', complexity: 'COMPLEX', kind: 'BUSINESS_TIME', businessDays: 2, note: 'Complex proposal' },
+  { taskType: 'QA_REVIEW', complexity: 'STANDARD', kind: 'BUSINESS_TIME', businessHours: 4, note: 'Standard QA review' },
+  { taskType: 'QA_REVIEW', complexity: 'COMPLEX', kind: 'BUSINESS_TIME', businessDays: 1, note: 'Complex QA review' },
+  { taskType: 'OTHER', complexity: null, kind: 'BUSINESS_TIME', businessDays: 2, note: 'Other work' },
 ];
 
 /** Placeholder calendar until the client confirms hours and zone (plan detail D2). */
@@ -209,13 +221,17 @@ export async function ensureDeskDefaults(prisma: PrismaClient) {
   });
   const serviceLevels: string[] = [];
   for (const t of DEFAULT_SERVICE_LEVELS) {
+    // A Desk-wide target already there for this type (or a removed one, kept switched off) wins:
+    // one for any complexity covers both, and one for this complexity covers it.
     const exists = existingTargets.some((e) =>
-      e.taskType === t.taskType && e.complexity === t.complexity && e.priority === null && e.agencyId === null);
+      e.taskType === t.taskType && e.priority === null && e.agencyId === null
+      && (e.complexity === t.complexity || e.complexity === null || t.complexity === null));
     if (exists) continue;
     // Nulls written explicitly so every default row is stored the same way.
     await prisma.serviceLevelTarget.create({
       data: {
         taskType: t.taskType, complexity: t.complexity, priority: null, agencyId: null, kind: t.kind, note: t.note,
+        followUpBusinessDays: t.followUpBusinessDays ?? null,
         ...(t.kind === 'BUSINESS_TIME'
           ? { businessHours: t.businessHours ?? null, businessDays: t.businessDays ?? null }
           : { opensDaysBeforeExpiration: t.opensDaysBeforeExpiration, dueDaysBeforeExpiration: t.dueDaysBeforeExpiration }),

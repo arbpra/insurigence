@@ -13,6 +13,7 @@ import { DocumentClassifier, UNCLASSIFIED, appendClassification, classified, use
 import { STATUS_LABELS, moveLabel, needsReason, reasonPrompt } from '@/lib/desk/task-statuses';
 import { MAX_CREDITS, MAX_UNITS, NOTE_MAX, REVIEW_REASON_MAX, SUBTASK_TITLE_MAX, eventLines, eventTitle, reviewBody, type ReviewState, type StaffEvent } from '@/lib/desk/task-workspace';
 import { PRIORITY_BADGE, dueLabel } from '@/lib/desk/queue-view';
+import { WaitingContext } from '@/components/desk/queue/WaitingContext';
 import { ApiError, api } from '@/components/desk/accounts/account-api';
 import { TaskClassificationCard, type TaskClassificationView } from './TaskClassificationCard';
 import { ChargePanel } from '@/components/desk/charges/ChargePanel';
@@ -257,6 +258,7 @@ export function TaskWorkspace({ taskId, userId }: { taskId: string; userId: stri
           {/* A closed request's stage already says it all. */}
           {due.tone !== 'closed' && <span className={due.tone === 'overdue' ? 'text-red-700 font-medium' : due.tone === 'soon' ? 'text-amber-700 font-medium' : 'text-slate-600'} data-testid="desk-task-due">{due.text}</span>}
           {task.escalated && <span className="px-2 py-0.5 rounded-full bg-red-100 text-red-800 font-medium" data-testid="desk-task-escalated">Escalated</span>}
+          <WaitingContext task={task} now={new Date()} />
         </div>
         {task.authorisation && (
           <p className={`text-sm mt-2 ${task.authorisation.status === 'PENDING' ? 'text-amber-800' : 'text-slate-600'}`} data-testid="desk-task-authorisation">

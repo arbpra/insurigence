@@ -3075,6 +3075,39 @@ Module 1–44 suites re-run: all 43 earlier Desk suites passed (3,688 checks; 3,
 - **Fault check:** 55 deliberate faults across the catalogue, the sender, the callers, the list, the preferences and the menus; **54 caught**. Two were missed at first: leaving out the person who made an access change (no screen lets someone change their own access, so no test listed them; a test now does, and it is caught), and giving up your own work being announced (harmless: the sender already leaves out whoever acted).
 - Full regression: **61 suites, 5,083 checks, all passing**, `tsc` clean, on the local test database.
 
+**Module 62 — Targets, follow-ups while waiting, and context beside a waiting status (✅ complete, 9 Dec 2026)**
+
+**Built:**
+
+- **The client's 17 internal targets are entered** (24 November answers): the first eleven from 27 October, unchanged, and **ACORD 1 business day; loss-run initiation 4 business hours, then a follow-up every 3 business days while waiting; proposals 1 / 2 business days (standard / complex); QA review 4 business hours / 1 business day; other work 2 business days.** That is 18 rows: AMS entry and policy updates share one target, as do submissions and new business, and the loss-run follow-up is part of the loss-run row. `db:seed:desk` adds any that are missing. **An admin's own target is never changed:** a Desk-wide target already there for the type, for the same complexity or for any complexity, even one removed (switched off), means the default is skipped.
+- **Follow-ups while waiting.** A target can now ask for a follow-up **every N business days (1–30) while the request waits on the carrier or the insured** (a new field in **Desk Admin → Routing & targets**; empty = none). When a request starts waiting on either of them, its first follow-up is due N business days later. Moving between the carrier and the insured keeps the date running; leaving those statuses clears it. **Waiting on the agency never has follow-ups**: that is the agency's to answer. The status change's history records the interval and the date.
+- **Reminders.** The scheduled alert check (every 15 minutes) now also sends the follow-ups that are due: **"Follow up on request #N"**, by email and in-app, to **whoever has the request, else its Account Manager** (only people who can open it). It says whether it is waiting on the carrier or the insured, and for how many business days. Each one is recorded in the request's **internal history** ("Follow-up due with the carrier", how long it has waited, the next reminder), and the next one is set N business days on. Each reminder is claimed before it is sent, so two checks at once send it once. **The interval is read from the target that applies now**, so a target set later also covers requests already waiting from their next wait, and **a target that stops asking stops the reminders** (no reminder, no further dates). A new notification kind, **Follow-up due** (staff, Deadlines group, email and in-app, can be turned off). Up to 200 per check; the rest wait for the next.
+- **Beside a waiting status** (any of the three), staff now see **how long the request has been open in all** (from when it was received, waiting included; the target clock leaves waiting out), **when its policy expires** ("Policy expires Jan 5, 2027 (in 27 days)", amber within 30 days, red once expired) and **when the next follow-up is due** ("Next follow-up in 2 days" / "Follow-up due now"). Shown in the request queue, the workload list, the request workspace and an agency's request list on the Account Manager's agency page. **The agency never sees any of it.**
+
+**Design decisions and their consequences:**
+
+- **Follow-ups count from when the wait began, in business days on the Desk calendar,** then from each reminder. A request already waiting when this is deployed has no follow-up date until it next starts waiting on the carrier or insured.
+- **Reminders are not escalations:** they don't change the request, its due date or its place on the escalation ladder. Each person can turn the email off (in-app stays unless they turn that off too).
+- **"Open in all" is calendar time,** not business time: it answers "how long has the client been waiting", which the business-hours target deliberately doesn't.
+- `DESK_EMAIL_NOTIFICATIONS=off` stops the reminders and leaves their dates alone, like the other alerts.
+
+**Found and fixed on the way (live):** the scheduled alert check on the live site fails while two demo loss-run requests (#11188, #11189), filed on 3 December before loss runs had a target, are open: their due date is stored as an empty value, which the check's database query matched, and the step calculation for them failed **outside** the per-request error handling, so **the whole check stopped and no due-soon, overdue or escalation alert was sent** (the latest run, 9 December 14:15 UTC, records `failed: 1`, "Cannot read properties of null (reading 'getTime')"; a read-only replay on the live data fails on exactly these two). Only the last run is recorded, so how long this has gone on isn't known; it can't predate the demo. The check now leaves out requests with no due date, and a failure on one request no longer stops the others. The follow-up query has the same guard.
+
+**Not done or limited:**
+
+- Follow-ups are reminders to staff; nothing is sent to the carrier or the insured automatically.
+- No follow-up while waiting on the agency (the agency already sees the request under "Needs your attention").
+- The screens were not seen in a browser.
+
+**Verified:**
+
+- `tsc --noEmit` exit 0. **Database change:** one field on targets (follow-up days), one on requests (next follow-up), an index, and one new history and notification kind. `db:push` adds them; **`db:seed:desk` prints "Service levels created: ACORD, LOSS_RUNS, PROPOSAL_PREP/STANDARD, PROPOSAL_PREP/COMPLEX, QA_REVIEW/STANDARD, QA_REVIEW/COMPLEX, OTHER"** the first time on the live database (checked read-only: it has the eleven earlier targets and none for these five types).
+- **93 tests passed** (`script/verify-desk-targets.ts`): the client's targets and their values; how a target reads and is checked; the editor (1–30, refused values, Account Managers refused, audited, emptied); the follow-up date (set on waiting on the carrier or the insured, kept between them, cleared on going back to work or to the agency, none for waiting on the agency or a type without follow-ups, recorded on the status change); the staff list carrying it with when the request was received and its policy's expiration; the agency never seeing it; reminders (not early, once, to whoever has it else the Account Manager, the email and in-app item, the next date, internal history, the same check twice, two checks at once, notifications off, email turned off, other agencies left alone, an empty date not due, a target that stops asking, a removed target, part of the alert check); the alert check with a request that has no due date; the seed (existing targets untouched, a missing loss-run target added with its follow-up, a removed any-complexity target keeping both proposal defaults out, run twice); the context text; the screens.
+- **The routing and service-level suites were updated:** every type now has a client target, so the routing suite parks the Desk-wide targets of the two types it experiments on and puts them back exactly.
+- **Fault check:** 42 deliberate faults across the targets, the seed, the editor, the follow-up date, the reminders, the notification, the alert check, the context and the screens; **37 caught**. The five missed change nothing in practice: an empty editor value already reads as none, the routing suite doesn't cover the seed (the targets suite catches the same fault), and picking a target already ignores removed ones. Two of them first showed a gap: a reminder for a target that stopped asking failed instead of being skipped silently, and there was no test for a removed target; both are now tested.
+- **The task-service suite** now expects ACORD's 1-business-day target.
+- Full regression: **62 suites, 5,176 checks, all passing**, `tsc` clean, on the local test database.
+
 ### Phase 3 — Task System Core (17 h)
 
 | # | Module | Hours | Change | Status |
@@ -3135,7 +3168,7 @@ From the client's feedback and answers of 24 November 2026 (Section 11). One par
 | 59 | Document categories separate from sensitivity: 11 configurable categories; sensitivity stays the access control; existing documents migrated | 4.0 | ✏️ D3 | ✅ Done |
 | 60 | Configurable escalation ladder by position (VA → Pod Leader → AM → Director of Virtual Operations → COO), separate rules for urgent requests and approaching expirations | 5.0 | ✏️ Alerts | ✅ Done |
 | 61 | Notifications for Desk staff and agency users: in-app list with unread count, role-specific events, financial notices only to authorised agency users, nothing internal shown to agencies; email / in-app preferences with mandatory notices for critical deadlines, security events and approvals | 7.0 | 🆕 Alerts | ✅ Done |
-| 62 | Targets: the client's 17 internal targets entered; recurring loss-run follow-up every 3 business days; total elapsed time and the policy expiration shown beside waiting statuses | 3.5 | ✏️ D5 | ⬜ To do |
+| 62 | Targets: the client's 17 internal targets entered; recurring loss-run follow-up every 3 business days; total elapsed time and the policy expiration shown beside waiting statuses | 3.5 | ✏️ D5 | ✅ Done |
 | 63 | Automatic renewal work from policy expirations: outreach 120 days before, remarketing preparation 45–60 days before | 4.0 | 🆕 D5 | ⬜ To do |
 | 64 | Business calendar per agency: hours, time zone and holidays, used by targets, alerts and turnaround | 3.0 | ✏️ D2 | ⬜ To do |
 | 65 | Retention settings: unfinished imports expire after 30 days; removed documents recoverable for 30 days, then purged | 3.0 | 🆕 Retention | ⬜ To do |
@@ -3354,7 +3387,7 @@ DeskAuditLog       actorId, action, entity, entityId, agencyId, ip, userAgent, a
 | D2 | Desk business hours, time zone and holiday list | Module 11 | Mon–Fri 9:00–17:00 US Eastern; US federal holidays; can be changed in the Module 19 editor once confirmed |
 | D3 | Document sensitivity categories: are General / Policy / Financial / Personal the right four? | Module 8 | Those four |
 | D4 | Can a Producer submit requests for accounts outside their assignment? | Module 9 | No: only accounts they can see |
-| D5 | Targets for ACORD, Loss Runs, Proposal Prep, QA Review and Other (none given) | Module 12 | No target date for these types; can be entered in the Module 18 editor once confirmed |
+| D5 | Targets for ACORD, Loss Runs, Proposal Prep, QA Review and Other (none given) | Module 12 | ✅ Given on 24 November and entered in Module 62 (seeded where missing) |
 
 ## 11. Client Feedback Before Launch (received 24 November 2026)
 
