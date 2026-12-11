@@ -27,6 +27,8 @@ export const AUDIT_ACTIONS = [
   'position.created', 'position.updated', 'position.holder_added', 'position.holder_removed',
   'routing.changed', 'service_level.changed', 'follow_up_rule.changed',
   'calendar.changed', 'holiday.added', 'holiday.removed', 'agency_calendar.changed', 'agency_holiday.added', 'agency_holiday.removed', 'retention.changed',
+  'retention.exception_set', 'retention.exception_removed', 'legal_hold.placed', 'legal_hold.lifted',
+  'task.purged', 'import.purged', 'audit.purged', 'notification.purged',
   'plan.created', 'plan.changed',
   'price.created', 'price.changed',
   'credits.adjusted',

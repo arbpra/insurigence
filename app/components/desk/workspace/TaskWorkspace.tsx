@@ -55,6 +55,8 @@ interface Detail {
   documents: Doc[];
   /** Module 65: removed files this person can still restore. */
   removedDocuments?: RemovedDoc[];
+  /** Module 66: under a legal hold (its own, its main request's or its agency's). */
+  legalHold?: boolean;
   events: StaffEvent[];
   eventsTotal: number;
 }
@@ -292,6 +294,11 @@ export function TaskWorkspace({ taskId, userId }: { taskId: string; userId: stri
         )}
       </div>
 
+      {task.legalHold && (
+        <p className="text-sm text-amber-900 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 mb-4" data-testid="desk-task-legal-hold">
+          On legal hold: nothing on this request is deleted by retention until the hold is lifted.
+        </p>
+      )}
       {notice && <p className="text-sm text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2 mb-4" role="status" data-testid="desk-task-notice">{notice}</p>}
       {problem && <p className="text-sm text-red-600 mb-4" role="alert" data-testid="desk-task-problem">{problem}</p>}
 

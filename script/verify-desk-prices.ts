@@ -210,7 +210,7 @@ const without = (s: DeskScope, key: string) => ({ ...s, permissions: ('permissio
         && L1.planPrices.length === 1 && L1.planPrices[0].planId === plan.id && L1.planPrices[0].lowCents === 600 && L1.planPrices[0].highCents === null && L1.isActive);
       const audit = await prisma.deskAuditLog.findFirst({ where: { action: 'price.created', entityId: L1.id } });
       ok('audited, without amounts', (await prisma.deskAuditLog.count({ where: { action: 'price.created', actorId: coo.id } })) === a0 + 1
-        && !/700|1500|600/.test(JSON.stringify(audit?.metadata)) && (audit?.metadata as Json)?.code === `${CODE}_ONE`);
+        && !/700|1500|600/.test(JSON.stringify({ ...(audit?.metadata as Json), code: undefined })) && (audit?.metadata as Json)?.code === `${CODE}_ONE`);
       L2 = (await createPrice(prisma, sCoo, { code: `${CODE}_TWO`, name: `${TAG} Two`, taskTypes: [T2], basis: 'CLASSIFICATION', lowCents: 7_500, highCents: 17_500, highIsFrom: true }, CTX)).price;
       ok('a duplicate code: 409', await status(() => createPrice(prisma, sCoo, { code: `${CODE}_TWO`, name: 'x', taskTypes: [T3], basis: 'COMPLEXITY' }, CTX)) === 409);
       ok('a type already priced by a line in use: 409, naming it', (await message(() => createPrice(prisma, sCoo, { code: `${CODE}_DUP`, name: `${TAG} dup`, taskTypes: [T3, T1], basis: 'COMPLEXITY' }, CTX))).includes(`${TAG} One`));

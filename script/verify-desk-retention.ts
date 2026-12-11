@@ -160,8 +160,8 @@ const ctx = (id: string) => ({ params: Promise.resolve({ id }) });
     const first = await prisma.deskRetention.findUniqueOrThrow({ where: { id: RETENTION_ID } });
     ok('saved, with who saved it', first.importDraftDays === 7 && first.removedDocumentDays === 365 && first.updatedById === ops.id);
     const firstAudit = await prisma.deskAuditLog.findFirst({ where: { action: 'retention.changed', actorId: ops.id }, orderBy: { createdAt: 'desc' } });
-    ok('logged, from the defaults to the new values, with the caller', JSON.stringify((firstAudit?.metadata as Json)?.from) === JSON.stringify({ importDraftDays: 30, removedDocumentDays: 30 })
-      && JSON.stringify((firstAudit?.metadata as Json)?.to) === JSON.stringify({ importDraftDays: 7, removedDocumentDays: 365 }) && firstAudit?.ipAddress === C.ip);
+    ok('logged, from the defaults to the new values, with the caller', JSON.stringify((firstAudit?.metadata as Json)?.from) === JSON.stringify({ importDraftDays: 30, removedDocumentDays: 30, taskHistoryYears: 7, auditLogYears: 7, importHistoryYears: 7 })
+      && JSON.stringify((firstAudit?.metadata as Json)?.to) === JSON.stringify({ importDraftDays: 7, removedDocumentDays: 365, taskHistoryYears: 7, auditLogYears: 7, importHistoryYears: 7 }) && firstAudit?.ipAddress === C.ip);
     const v1 = (await getRetentionSetup(prisma, sOps)).version!;
     ok('the same values again: no change, nothing logged', !(await saveRetention(prisma, sOps, { version: v1, importDraftDays: 7, removedDocumentDays: 365 }))
       && await prisma.deskAuditLog.count({ where: { action: 'retention.changed', actorId: ops.id } }) === 1);

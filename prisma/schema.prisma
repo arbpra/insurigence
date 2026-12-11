@@ -1378,6 +1378,8 @@ model Task {
   @@index([followUpDueAt])
   @@index([agencyId, billingPeriod])
   @@index([chargeApproval, billingPeriod])
+  /// Module 66: the retention run finds long-closed requests.
+  @@index([status, lastActivityAt])
 }
 
 /// Append-only history of a task: status changes, assignments, notes and
@@ -2296,6 +2298,8 @@ model DeskInboxItem {
   @@index([recipientId, createdAt])
   @@index([recipientId, readAt])
   @@index([taskId])
+  /// Module 66: the retention run.
+  @@index([createdAt])
 }
 
 /// Module 61: one person's choice for one kind of notification. No row means
@@ -2335,6 +2339,8 @@ model DeskAuditLog {
   @@index([actorId, createdAt])
   @@index([entityType, entityId])
   @@index([action, createdAt])
+  /// Module 66: the retention run deletes entries past the period.
+  @@index([createdAt])
 }
 
 /// Module 65: how long the Desk keeps what is on its way out. One row, id
@@ -2347,6 +2353,50 @@ model DeskRetention {
   /// A removed document can be restored for this many days; then its stored
   /// file is deleted for good (the record stays, marked removed).
   removedDocumentDays Int
+  /// Module 66, in years (null = 7, the client's provisional answer). A closed
+  /// request (with its subtasks, history, files and notifications) is deleted
+  /// this long after its last activity.
+  taskHistoryYears    Int?
+  /// Audit entries are deleted this long after they were written.
+  auditLogYears       Int?
+  /// A committed or undone import (its rows) is deleted this long after its
+  /// last change. What it added to the book stays.
+  importHistoryYears  Int?
   updatedById         String?  @db.ObjectId
   updatedAt           DateTime @updatedAt
+}
+
+/// Module 66: one agency's own retention periods. A null field follows the
+/// Desk's (DeskRetention). Set by Desk operations; audited.
+model DeskAgencyRetention {
+  id                  String   @id @default(auto()) @map("_id") @db.ObjectId
+  agencyId            String   @unique @db.ObjectId
+  importDraftDays     Int?
+  removedDocumentDays Int?
+  taskHistoryYears    Int?
+  auditLogYears       Int?
+  importHistoryYears  Int?
+  /// Why this agency differs.
+  note                String?
+  updatedById         String?  @db.ObjectId
+  updatedAt           DateTime @updatedAt
+}
+
+/// Module 66: a legal hold. While it is in place (liftedAt null) nothing of the
+/// agency, or of the request and its subtasks when taskId is set, is deleted by
+/// the retention run. Placed and lifted by Desk operations; audited.
+model DeskLegalHold {
+  id         String    @id @default(auto()) @map("_id") @db.ObjectId
+  agencyId   String    @db.ObjectId
+  taskId     String?   @db.ObjectId
+  reason     String
+  placedById String    @db.ObjectId
+  placedAt   DateTime  @default(now())
+  liftedAt   DateTime?
+  liftedById String?   @db.ObjectId
+  liftNote   String?
+
+  @@index([liftedAt])
+  @@index([agencyId, liftedAt])
+  @@index([taskId])
 }

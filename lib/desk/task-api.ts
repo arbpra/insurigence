@@ -23,6 +23,7 @@ import { notForAgencies } from './task-queue';
 import { statusMoves } from './task-statuses';
 import { CLOSED_STATUSES, NOT_FOLLOW_UP, TOP_LEVEL, UNASSIGNED, UNROUTED } from './task-filters';
 import { removedDocumentsFor, taskDocumentsFor } from './task-documents';
+import { taskOnHold } from './retention';
 import { notifyEscalated, notifyStatusChanged, notifyTaskAssigned, notifyTaskCreated, notifyTaskNote } from './notifications';
 
 type Db = PrismaClient;
@@ -386,6 +387,8 @@ export async function getTaskDetail(db: Db, scope: DeskScope, taskId: string, ct
     ...(scope.kind === 'AGENCY' ? {} : { permissions: staffPermissions(scope, task, (family && 'openSubtasks' in family ? family.openSubtasks : 0) ?? 0) }),
     // Module 53: internal, so never for agency users.
     ...(scope.kind === 'AGENCY' ? {} : { classification: await taskClassification(db, scope, task) }),
+    // Module 66: internal, so never for agency users.
+    ...(scope.kind === 'AGENCY' ? {} : { legalHold: await taskOnHold(db, task) }),
     documents,
     removedDocuments,
     ...(family ?? {}),

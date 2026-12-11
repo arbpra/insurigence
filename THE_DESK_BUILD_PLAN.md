@@ -3208,6 +3208,42 @@ Module 1–44 suites re-run: all 43 earlier Desk suites passed (3,688 checks; 3,
 - **The navigation and position suites** count one more Desk setup page (12 for the Super Admin, 11 for the COO).
 - Full regression: **65 suites, 5,407 checks, all passing**, `tsc` clean, on the local test database.
 
+**Module 66 — Long-term retention and legal holds (✅ complete, 11 Dec 2026)**
+
+**Built:**
+
+- **Three long-term periods on the Retention page, 7 years each** (the client's provisional answer), each settable from 1 to 25 years:
+  - **closed requests**: a completed or cancelled request is deleted that long after its last activity, together with its subtasks, history and notes, files (attached, and removed but still kept), classification flags, charge review steps and notifications. It waits while any subtask is open or was active within the period;
+  - **the audit log**: entries are deleted that long after they were written;
+  - **import history**: a committed, part-committed or undone import is deleted, with its rows, that long after its last change. The accounts and policies it added stay, no longer linked to it (so it can no longer be undone).
+- **What stays when a request is deleted:** its remarketing-credit ledger entries (the balances must not change) and the claim that stops an automatic renewal being opened twice, both without the link to the request.
+- **Notifications** (in-app items and the email log) are deleted on the closed-request period, with their request or on their own.
+- **Agencies with their own periods.** Any of the five periods (the two in days from Module 65 and the three in years) can be set for one agency, with a note. A period left empty follows the Desk's; clearing them all removes the exception. The Import page, the removed-files list and restoring all use the agency's own periods.
+- **Legal holds**, on an agency or on one request (by its number), with a reason. A hold on a request covers it, its main request and all their subtasks. While a hold is in place the run deletes nothing it covers: unfinished imports, removed files, closed requests, import history, notifications and audit entries (including entries about a held request). A hold is lifted with a note; lifted holds stay listed. Staff see "On legal hold" on the request; agency users don't, and the Import page of an agency on hold shows no removal date.
+- **The scheduled run** does all of it after the Module 65 work, a step at a time (one step failing doesn't stop the others), at most 200 requests and 500 imports per period per run. Each deletion is logged by the Desk itself, with numbers, counts and dates only: a request by its number (never its title), an import by its counts, and the audit and notification deletions as one entry each with a count.
+
+**Design decisions and their consequences:**
+
+- **Deleted, not archived** (the user's choice). Nothing on the live site is old enough until late 2033.
+- **Set by Desk operations** (the COO, the Director of Virtual Operations, the Super Admin), as for Module 65, as are exceptions and holds (the user's choice). Every change is audited.
+- **Billing history goes with its requests.** Usage for a month more than 7 years old is no longer shown.
+- **Files are deleted before the records.** If the file store fails, the request stays as it was and the next run tries again; with file storage not set up, requests with files are left alone.
+- A removed file under a hold isn't purged, but it can't be restored past its period either; it stays stored until the hold is lifted.
+
+**Not done or limited:**
+
+- No archive or export before deletion.
+- Agency-to-Account-Manager messages (not tied to a request) are kept indefinitely.
+- The screens were not seen in a browser.
+
+**Verified:**
+
+- `tsc --noEmit` exit 0. **Database change:** agency retention periods and legal holds (two new collections), three fields on the retention settings, and indexes for the run on requests, audit entries and in-app notifications. `db:push` adds them; the seed has nothing new.
+- **117 tests passed** (`script/verify-desk-long-retention.ts`): the rules (defaults, limits, years before, merging); the settings in years (refused at 0, 26, fractions and text; the edges; logged from and to; years left out kept); exceptions (refused to an Account Manager, a VA and an agency admin; unknown agency; out of range, naming the agency; a long note; saved and read back; another agency unaffected; logged; no change, nothing logged; a stale form refused; cleared and removed); holds (who; a reason required and limited; unknown agency; another agency's request; not a number; logged; twice refused; on a subtask by number with a #; shown to staff on the whole request, either way round, never to the agency; listed); the short periods following the agency's own and the hold; the run (a request 8 years old deleted with its subtask, history, files, flags, steps and notifications; the ledger and the claim kept, unlinked; logged without the title; cancelled too; kept: 6 years old, an open or recently active subtask, an open request, a request held on itself or its main request, an agency with 10 years, an agency on hold (even with its own shorter period), an agency outside the run; import history deleted with its rows, the book kept and unlinked, an agency's own period; drafts and removed files on the agency's period; audit entries by period and agency, kept for a held agency and a held request; notifications; the run recorded); storage off and failing; lifting (a note, who, twice, listed) and the next run deleting what it kept; the 4 routes; the screens.
+- **The retention suite (Module 65)** expects the change log to carry all five periods; **the permission suite** finds the 3 new routes (92).
+- **Fault check:** 74 deliberate faults across the settings, exceptions, holds, the run and the screens; **70 caught**. The first pass found three gaps, now closed: a hold placed on a subtask didn't show on its main request's screen (the run already kept the whole request; the screen now matches), and there were no tests for an agency both on hold and with its own shorter period, or for an old subtask still open. The four left change nothing: lifting a hold twice is refused by the second guard too; a request's history and an import's rows are deleted with them anyway; and a request's title can't reach the log, because the request is gone before the entry is written.
+- Full regression: **66 suites, 5,526 checks, all passing**, `tsc` clean, on the local test database. On the way, the overage-prices suite failed on a check that a price's amounts stay out of the log: it searched the whole entry, including a test code made from the clock, whose digits currently contain "700". It now leaves the code out of that search.
+
 ### Phase 3 — Task System Core (17 h)
 
 | # | Module | Hours | Change | Status |
@@ -3272,7 +3308,7 @@ From the client's feedback and answers of 24 November 2026 (Section 11). One par
 | 63 | Automatic renewal work from policy expirations: outreach 120 days before, remarketing preparation 45–60 days before | 4.0 | 🆕 D5 | ✅ Done |
 | 64 | Business calendar per agency: hours, time zone and holidays, used by targets, alerts and turnaround | 3.0 | ✏️ D2 | ✅ Done |
 | 65 | Retention settings: unfinished imports expire after 30 days; removed documents recoverable for 30 days, then purged | 3.0 | 🆕 Retention | ✅ Done |
-| 66 | Long-term retention: completed task history, audit log and import history kept 7 years (configurable); legal holds and exceptions per agency or request | 2.5 | 🆕 Retention | ⬜ To do |
+| 66 | Long-term retention: completed task history, audit log and import history kept 7 years (configurable); legal holds and exceptions per agency or request | 2.5 | 🆕 Retention | ✅ Done |
 | 67 | Test agency with fictional insureds, policies and an AMS import file | 1.5 | 🆕 | ⬜ To do |
 | 68 | Pre-launch walkthrough of the client's scenarios, including positions, approvals and credits; fixes; handover report updated | 4.0 | 🆕 | ⬜ To do |
 

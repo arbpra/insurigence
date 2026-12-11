@@ -142,7 +142,7 @@ export async function removedDocumentsFor(db: Db, scope: DeskScope, task: { id: 
   const taskScope = scopeIn(scope, task.agencyId, task.podId);
   const manager = isManager(taskScope);
   if (!manager && isClosed(task.status)) return [];
-  const settings = await loadRetention(db);
+  const settings = await loadRetention(db, task.agencyId);
   const docs = await db.taskDocument.findMany({
     where: { AND: [{ taskId: task.id }, documentWhere(scope, { removed: true }), ...(manager ? [] : [{ deletedById: scope.userId }])] },
     orderBy: [{ deletedAt: 'desc' }, { id: 'desc' }],
@@ -313,7 +313,7 @@ export async function removeTaskDocument(db: Db, scope: DeskScope, documentId: s
       ...ctx,
     });
   });
-  const settings = await loadRetention(db);
+  const settings = await loadRetention(db, doc.agencyId);
   return { removed: true, restorableUntil: restorableUntil(new Date(), settings) };
 }
 
@@ -344,7 +344,7 @@ export async function restoreTaskDocument(db: Db, scope: DeskScope, documentId: 
   if (!isManager(scope) && isClosed(task.status)) {
     throw new DeskAccessError(403, 'This request is closed. Ask your Account Manager to restore the document.', 'TASK_CLOSED');
   }
-  const settings = await loadRetention(db);
+  const settings = await loadRetention(db, doc.agencyId);
   if (restorableUntil(doc.deletedAt!, settings) <= now) {
     throw new DeskAccessError(409, 'This document was removed too long ago to be restored.', 'PAST_RETENTION');
   }
