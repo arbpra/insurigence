@@ -284,7 +284,7 @@ const ctx = (id: string) => ({ params: Promise.resolve({ id }) });
     const removedKey = (await prisma.taskDocument.findUniqueOrThrow({ where: { id: vaDoc.id } })).storageKey;
     ok('a VA removes their own', (await removeTaskDocument(prisma, sVa, vaDoc.id, {}, store)).removed);
     const gone = await prisma.taskDocument.findUniqueOrThrow({ where: { id: vaDoc.id } });
-    ok('the record stays, marked removed, and the stored copy goes', !!gone.deletedAt && gone.deletedById === va.id && !store.files.has(removedKey));
+    ok('the record stays, marked removed; the stored copy is kept to restore (Module 65)', !!gone.deletedAt && gone.deletedById === va.id && gone.fileKept === true && store.files.has(removedKey));
     const removedEvent = await prisma.taskEvent.findFirst({ where: { taskId: task.id, kind: 'DOCUMENT_REMOVED', actorId: va.id } });
     ok('in the history, as visible as the file was', removedEvent?.visibility === 'INTERNAL' && removedEvent.body === 'dec page.png');
     ok('logged', (await audits('document.removed', vaDoc.id)).length === 1);

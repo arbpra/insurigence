@@ -10,14 +10,19 @@
  *
  * The stored file sits in the private bucket. Nobody gets its location: an
  * open is a short-lived link minted after the check and the log entry.
+ *
+ * Module 65: a removed file's stored copy is kept for the retention period
+ * (lib/desk/retention.ts), during which it can be restored; the scheduled
+ * retention run then deletes it.
  */
 import { Prisma, type PrismaClient, type TaskDocument } from '@prisma/client';
-import { isStaffScope, can, DeskAccessError, documentWhere, getDocumentForScope, getTaskForScope, scopeIn, type DeskScope, type GuardContext } from './access';
+import { isStaffScope, can, DeskAccessError, documentWhere, getDocumentForScope, getTaskForScope, isObjectId, scopeIn, type DeskScope, type GuardContext } from './access';
 import { recordAudit } from './audit';
 import { categoryNames, classifyUpload } from './document-categories';
 import { MAX_DOCUMENTS_PER_TASK, checkDocument, viewableInline } from './document-files';
 import { SENSITIVITY_LABELS } from './need-to-know';
 import { notifyDocumentShared } from './notifications';
+import { loadRetention, restorableUntil } from './retention';
 import { CLOSED_STATUSES } from './task-filters';
 import { getFileUrl, deleteObject, isStorageConfigured, putObject, taskDocumentKey } from '../storage/r2';
 
@@ -128,6 +133,40 @@ export async function taskDocumentsFor(db: Db, scope: DeskScope, task: { id: str
   return docs.map((d) => documentView(scope, d, uploaders, isClosed(task.status), task.podId, categories));
 }
 
+/**
+ * Removed files this person could restore, newest removal first (Module 65):
+ * Account Managers and up see every removed file they could otherwise see;
+ * anyone else only those they removed themselves, while the request is open.
+ */
+export async function removedDocumentsFor(db: Db, scope: DeskScope, task: { id: string; status: string; podId: string | null; agencyId: string }, now: Date = new Date()) {
+  const taskScope = scopeIn(scope, task.agencyId, task.podId);
+  const manager = isManager(taskScope);
+  if (!manager && isClosed(task.status)) return [];
+  const settings = await loadRetention(db);
+  const docs = await db.taskDocument.findMany({
+    where: { AND: [{ taskId: task.id }, documentWhere(scope, { removed: true }), ...(manager ? [] : [{ deletedById: scope.userId }])] },
+    orderBy: [{ deletedAt: 'desc' }, { id: 'desc' }],
+  });
+  const live = docs.filter((d) => restorableUntil(d.deletedAt!, settings) > now);
+  const people = await uploadersOf(db, live.map((d) => ({ uploadedById: d.deletedById })));
+  const categories = await categoryNames(db, live.map((d) => d.categoryId));
+  return live.map((d) => {
+    const remover = d.deletedById ? people.get(d.deletedById) : undefined;
+    return {
+      id: d.id,
+      fileName: d.fileName,
+      fileSize: d.fileSize,
+      sensitivityLabel: SENSITIVITY_LABELS[d.sensitivity],
+      categoryLabel: (d.categoryId ? categories.get(d.categoryId) : null) ?? SENSITIVITY_LABELS[d.sensitivity],
+      removedBy: d.deletedById === scope.userId ? 'You' : taskScope.kind === 'AGENCY'
+        ? (remover && remover.agencyId === taskScope.agencyId ? nameOf(remover) : 'Your Desk team')
+        : (remover ? nameOf(remover) : 'Former user'),
+      removedAt: d.deletedAt!,
+      restorableUntil: restorableUntil(d.deletedAt!, settings),
+    };
+  });
+}
+
 // ── Attaching ──
 
 export interface NewDocument {
@@ -234,8 +273,9 @@ export async function openTaskDocument(db: Db, scope: DeskScope, documentId: str
 // ── Removing ──
 
 /**
- * Hides the file from everyone and deletes the stored copy; the record stays,
- * so the history still says what was attached and removed, and by whom.
+ * Hides the file from everyone; the record stays, so the history still says
+ * what was attached and removed, and by whom. Module 65: the stored copy is
+ * kept for the retention period so the file can be restored, then purged.
  */
 export async function removeTaskDocument(db: Db, scope: DeskScope, documentId: string, ctx: GuardContext = {}, store: DocumentStore = r2DocumentStore) {
   const doc = await getDocumentForScope(db, scope, documentId, ctx);
@@ -257,7 +297,7 @@ export async function removeTaskDocument(db: Db, scope: DeskScope, documentId: s
     // Only if nobody removed it a moment ago.
     const { count } = await tx.taskDocument.updateMany({
       where: { AND: [{ id: doc.id }, { OR: [{ deletedAt: null }, { deletedAt: { isSet: false } }] }] },
-      data: { deletedAt: now, deletedById: scope.userId },
+      data: { deletedAt: now, deletedById: scope.userId, fileKept: true },
     });
     if (count === 0) throw new DeskAccessError(404, 'Not found');
     await tx.taskEvent.create({
@@ -273,10 +313,65 @@ export async function removeTaskDocument(db: Db, scope: DeskScope, documentId: s
       ...ctx,
     });
   });
+  const settings = await loadRetention(db);
+  return { removed: true, restorableUntil: restorableUntil(new Date(), settings) };
+}
 
-  // After the record is updated: a stored file nobody can reach is better than a listed file that's gone.
-  if (store.configured()) {
-    await store.remove(doc.storageKey).catch((e) => console.error('[desk/documents] could not delete a removed file', doc.storageKey, e));
+// ── Restoring (Module 65) ──
+
+/**
+ * Brings a removed file back, within the retention period: Account Managers and
+ * up, for any file they could see; whoever removed it, while the request is
+ * open. It returns as it was (same category, sensitivity and sharing), subject
+ * to the limit on files per request.
+ */
+export async function restoreTaskDocument(db: Db, scope: DeskScope, documentId: string, ctx: GuardContext = {}, now: Date = new Date()) {
+  const notFound = async () => {
+    const real = isObjectId(documentId) ? await db.taskDocument.findUnique({ where: { id: documentId }, select: { agencyId: true, sensitivity: true } }) : null;
+    await recordAudit(db, {
+      actor: actorOf(scope), action: 'access.denied', entityType: 'TaskDocument', entityId: documentId, agencyId: real?.agencyId ?? null,
+      metadata: { scope: scope.kind, op: 'restore', ...(real ? { sensitivity: real.sensitivity } : {}) }, ...ctx,
+    });
+    return new DeskAccessError(404, 'Not found');
+  };
+  const doc = isObjectId(documentId)
+    ? await db.taskDocument.findFirst({ where: { AND: [{ id: documentId }, documentWhere(scope, { removed: true })] } })
+    : null;
+  if (!doc) throw await notFound();
+  const task = await db.task.findUniqueOrThrow({ where: { id: doc.taskId }, select: { id: true, status: true, reference: true, podId: true, agencyId: true } });
+  scope = scopeIn(scope, doc.agencyId, task.podId);
+  if (!isManager(scope) && doc.deletedById !== scope.userId) throw await notFound();
+  if (!isManager(scope) && isClosed(task.status)) {
+    throw new DeskAccessError(403, 'This request is closed. Ask your Account Manager to restore the document.', 'TASK_CLOSED');
   }
-  return { removed: true };
+  const settings = await loadRetention(db);
+  if (restorableUntil(doc.deletedAt!, settings) <= now) {
+    throw new DeskAccessError(409, 'This document was removed too long ago to be restored.', 'PAST_RETENTION');
+  }
+  const count = await db.taskDocument.count({ where: { AND: [{ taskId: task.id }, { OR: [{ deletedAt: null }, { deletedAt: { isSet: false } }] }] } });
+  if (count >= MAX_DOCUMENTS_PER_TASK) {
+    throw new DeskAccessError(409, `A request can hold up to ${MAX_DOCUMENTS_PER_TASK} documents. Remove one first.`, 'TOO_MANY_DOCUMENTS');
+  }
+
+  await inTransaction(db, async (tx) => {
+    // Only if it is still removed and its file still kept (not restored or purged a moment ago).
+    const { count: restored } = await tx.taskDocument.updateMany({
+      where: { id: doc.id, fileKept: true, deletedAt: { not: null } },
+      data: { deletedAt: null, deletedById: null, fileKept: null, restoredAt: now, restoredById: scope.userId },
+    });
+    if (restored === 0) throw new DeskAccessError(404, 'Not found');
+    await tx.taskEvent.create({
+      data: {
+        taskId: doc.taskId, agencyId: doc.agencyId, actorId: scope.userId, kind: 'DOCUMENT_RESTORED', visibility: doc.visibility, body: doc.fileName,
+        metadata: { documentId: doc.id, sensitivity: doc.sensitivity },
+      },
+    });
+    await tx.task.update({ where: { id: doc.taskId }, data: { lastActivityAt: now } });
+    await recordAudit(tx, {
+      actor: actorOf(scope), action: 'document.restored', entityType: 'TaskDocument', entityId: doc.id, agencyId: doc.agencyId,
+      metadata: { taskId: doc.taskId, reference: task.reference, sensitivity: doc.sensitivity, visibility: doc.visibility, removedAt: doc.deletedAt!.toISOString(), removedBy: doc.deletedById },
+      ...ctx,
+    });
+  });
+  return { restored: true };
 }

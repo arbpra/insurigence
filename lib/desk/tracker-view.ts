@@ -96,6 +96,7 @@ export function agencyEventTitle(e: AgencyEvent): string {
     case 'NOTE': return 'Note';
     case 'DOCUMENT_ADDED': return 'Document added';
     case 'DOCUMENT_REMOVED': return 'Document removed';
+    case 'DOCUMENT_RESTORED': return 'Document restored';
     default: return 'Updated';
   }
 }

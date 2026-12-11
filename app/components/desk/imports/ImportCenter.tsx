@@ -24,6 +24,8 @@ export interface ImportSummary {
   rowsSkipped: number;
   canUndo: boolean;
   undoSummary: UndoSummary | null;
+  /** Module 65: an unfinished import is removed then, unless finished or changed first. */
+  expiresAt?: string | null;
 }
 
 export interface UndoSummary {
@@ -219,6 +221,7 @@ export function ImportCenter() {
                     {item.status === 'COMMITTING' && item.canUndo ? 'Didn\'t finish. Undo it, then upload again.' : importStatusLabel(item.status, item.mapped)}
                     {item.status === 'COMMITTED' && <div className="text-xs text-slate-500">{item.insuredsCreated.toLocaleString('en-US')} new accounts, {item.policiesCreated.toLocaleString('en-US')} policies</div>}
                     {item.status === 'UNDONE' && item.undoSummary && <div className="text-xs text-slate-500">{undoSentence(item.undoSummary)}</div>}
+                    {item.expiresAt && <div className="text-xs text-slate-500" data-testid={`desk-import-expires-${item.id}`}>Removed on {localDayLabel(item.expiresAt)} if not finished</div>}
                   </td>
                   <td className="px-4 py-3 whitespace-nowrap text-right">
                     {item.status === 'STAGED' && <Link href={`/desk/import/${item.id}`} className="underline text-slate-700 mr-3" data-testid={`desk-import-open-${item.id}`}>Continue</Link>}

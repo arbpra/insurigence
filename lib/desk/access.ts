@@ -415,15 +415,17 @@ export function taskWhere(scope: DeskScope, opts: TaskWhereOptions = {}): Prisma
 }
 
 const NOT_DELETED: Prisma.TaskDocumentWhereInput = { OR: [{ deletedAt: null }, { deletedAt: { isSet: false } }] };
+const REMOVED_KEPT: Prisma.TaskDocumentWhereInput = { fileKept: true, deletedAt: { not: null } };
 
 /**
  * Task documents the scope may see: on a visible task and not removed.
  * Agency users see only those shared with the agency; VAs only the
  * categories they hold (lib/desk/need-to-know.ts).
  */
-export function documentWhere(scope: DeskScope): Prisma.TaskDocumentWhereInput {
+export function documentWhere(scope: DeskScope, opts: { removed?: boolean } = {}): Prisma.TaskDocumentWhereInput {
   if (scope.kind === 'NONE') return NOTHING;
-  const parts: Prisma.TaskDocumentWhereInput[] = [NOT_DELETED];
+  // Module 65: `removed` is the same rule for removed files still kept for restoring.
+  const parts: Prisma.TaskDocumentWhereInput[] = [opts.removed ? REMOVED_KEPT : NOT_DELETED];
   if (!seesEveryTask(scope)) parts.push({ task: taskWhere(scope) });
   if (scope.kind === 'AGENCY') parts.push({ visibility: 'AGENCY' });
   const only = (held: DocumentSensitivity[]): Prisma.TaskDocumentWhereInput => (held.length < ALL_SENSITIVITIES.length ? { sensitivity: { in: held } } : {});

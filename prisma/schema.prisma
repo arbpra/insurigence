@@ -1061,6 +1061,8 @@ model ImportBatch {
   rows                ImportRow[]
 
   @@index([agencyId, createdAt])
+  /// Module 65: finding unfinished imports past their retention period.
+  @@index([status, updatedAt])
 }
 
 /// How an agency mapped its export columns, so the next upload starts from it.
@@ -1185,6 +1187,8 @@ enum TaskEventKind {
   NOTE
   DOCUMENT_ADDED
   DOCUMENT_REMOVED
+  /// A removed document brought back within its retention period (Module 65).
+  DOCUMENT_RESTORED
   ESCALATED
   DEESCALATED
   SUBTASK_CREATED
@@ -1420,6 +1424,13 @@ model TaskDocument {
   uploadedById String?        @db.ObjectId
   deletedAt    DateTime?
   deletedById  String?        @db.ObjectId
+  /// Module 65: true while a removed file's stored copy is kept so it can be
+  /// restored (DeskRetention.removedDocumentDays). Unset on files removed before
+  /// Module 65, whose copies were deleted at once, and false once purged.
+  fileKept     Boolean?
+  purgedAt     DateTime?
+  restoredAt   DateTime?
+  restoredById String?        @db.ObjectId
   createdAt    DateTime       @default(now())
 
   task         Task           @relation(fields: [taskId], references: [id], onDelete: Cascade)
@@ -1427,6 +1438,7 @@ model TaskDocument {
   @@index([taskId])
   @@index([agencyId])
   @@index([categoryId])
+  @@index([fileKept, deletedAt])
 }
 
 /// Module 59: what kind of document a file is (client D3: General, Policy,
@@ -2323,4 +2335,18 @@ model DeskAuditLog {
   @@index([actorId, createdAt])
   @@index([entityType, entityId])
   @@index([action, createdAt])
+}
+
+/// Module 65: how long the Desk keeps what is on its way out. One row, id
+/// "default"; until it is saved, both periods are 30 days (client, provisional).
+model DeskRetention {
+  id                  String   @id @map("_id")
+  /// An import uploaded but never committed is removed, rows and all, this
+  /// many days after it was last changed.
+  importDraftDays     Int
+  /// A removed document can be restored for this many days; then its stored
+  /// file is deleted for good (the record stays, marked removed).
+  removedDocumentDays Int
+  updatedById         String?  @db.ObjectId
+  updatedAt           DateTime @updatedAt
 }

@@ -115,6 +115,7 @@ export function eventTitle(e: StaffEvent): string {
     case 'NOTE': return e.visibility === 'AGENCY' ? 'Note shared with the agency' : 'Internal note';
     case 'DOCUMENT_ADDED': return e.visibility === 'AGENCY' ? 'Document added, shared with the agency' : 'Document added, internal';
     case 'DOCUMENT_REMOVED': return 'Document removed';
+    case 'DOCUMENT_RESTORED': return 'Document restored';
     case 'ESCALATED': return e.details.automatic === 'overdue' ? 'Escalated automatically: overdue' : 'Escalated';
     case 'ALERTED':
       return e.details.automatic === 'due_soon' ? 'Due-soon alert sent'

@@ -10,6 +10,7 @@ import { DocumentClassifier, UNCLASSIFIED, appendClassification, classified, use
 import type { AgencyStatus } from '@/lib/desk/task-statuses';
 import { AGENCY_NOTE_MAX, AGENCY_STATUS_BADGE, agencyEventTitle, type AgencyEvent } from '@/lib/desk/tracker-view';
 import { ApiError, api } from '@/components/desk/accounts/account-api';
+import { RemovedDocuments, type RemovedDoc } from '@/components/desk/RemovedDocuments';
 
 interface Doc { id: string; fileName: string; fileSize: number; sensitivityLabel: string; categoryLabel: string; addedBy: string; createdAt: string; viewable: boolean; canRemove: boolean }
 interface Detail {
@@ -19,6 +20,8 @@ interface Detail {
   policy: { policyNumber: string | null; lineOfBusiness: string | null; carrierName: string | null; expirationDate: string | null } | null;
   createdAt: string; completedAt: string | null; cancelledAt: string | null;
   documents: Doc[];
+  /** Module 65: files this person removed and can still restore. */
+  removedDocuments?: RemovedDoc[];
   events: AgencyEvent[];
   eventsTotal: number;
   /** Module 57: the amount comes only to those who may authorise. */
@@ -135,10 +138,17 @@ export function AgencyRequest({ taskId }: { taskId: string }) {
   }
 
   function removeDoc(doc: Doc) {
-    if (!window.confirm(`Remove ${doc.fileName}? It stays in the history as removed.`)) return;
+    if (!window.confirm(`Remove ${doc.fileName}? It stays in the history as removed, and can be restored for a while.`)) return;
     void act(async () => {
       await api(`/api/desk/documents/${doc.id}`, { method: 'DELETE' });
       return `${doc.fileName} removed.`;
+    });
+  }
+
+  function restoreDoc(doc: RemovedDoc) {
+    void act(async () => {
+      await api(`/api/desk/documents/${doc.id}/restore`, { method: 'POST' });
+      return `${doc.fileName} restored.`;
     });
   }
 
@@ -331,6 +341,7 @@ export function AgencyRequest({ taskId }: { taskId: string }) {
                 </li>
               ))}
             </ul>
+            <RemovedDocuments items={task.removedDocuments} busy={busy} onRestore={restoreDoc} testId="desk-request-removed" />
             {!closed && (
               <div className="grid gap-2 border-t border-slate-100 pt-3" data-testid="desk-request-upload">
                 <input ref={fileInput} type="file" accept={DOCUMENT_ACCEPT} aria-label="File" className="text-sm min-w-0"

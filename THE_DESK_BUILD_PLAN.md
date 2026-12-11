@@ -3173,6 +3173,41 @@ Module 1–44 suites re-run: all 43 earlier Desk suites passed (3,688 checks; 3,
 - **Fault check:** 35 deliberate faults across the rules, the loading, the settings, the days off, the list and every use; **34 caught**. The one missed (finding another agency's day off by its id alone) changes nothing: the removal itself is limited to the agency, so it is still refused.
 - Full regression: **64 suites, 5,308 checks, all passing**, `tsc` clean, on the local test database.
 
+**Module 65 — Retention settings (✅ complete, 11 Dec 2026)**
+
+**Built:**
+
+- **A Retention page in Desk setup** (Desk Admin → Retention) with two periods, **30 days each** by default (the client's provisional answer), each settable from 7 to 365 days. It shows what is waiting across every agency and what the last run removed.
+- **Unfinished imports expire.** An import uploaded but never committed (or one whose upload stopped part way) is removed, rows and all, once it has gone the period without a change. The agency's Import page shows "Removed on … if not finished". Committed, part-committed and undone imports are kept: they are the import history (Module 66).
+- **Removed documents can be restored.** Removing a file no longer deletes its stored copy at once: it is kept for the period. Under the request's documents, **"Recently removed"** lists the files the person may restore, with who removed them and until when:
+  - Account Managers and anyone above, for any file they can see, at any time;
+  - whoever removed it, while the request is open (an agency user included).
+  A restored file comes back as it was (category, sensitivity, sharing), within the request's limit of 50 files. The restore is logged and shows in the history as "Document restored".
+- **The scheduled run** (after the alerts, credits and renewals, on the same timer, the scheduler's route and the one-off script) removes expired imports and deletes the stored files of documents removed longer ago than the period. The record of a purged file stays, marked removed, so the history still says what was attached. Counts only are recorded.
+
+**Design decisions and their consequences:**
+
+- **Set by Desk operations** (the COO, the Director of Virtual Operations, the Super Admin). Every change is audited (from and to).
+- **A change applies to everything already waiting**, from the next run: a shorter period lets older items go at once, a longer one keeps files restorable longer. The screen warns before a shorter period is saved.
+- **A file is claimed before its copy is deleted**, so it can't be restored while being purged; if the deletion fails, the claim is undone and the next run tries again. With file storage not set up, nothing is claimed.
+- **Files removed before this module can't be restored**: their copies were deleted at the time. They are never offered.
+- Expiries and purges are logged as done by the Desk itself, with counts and dates only, never names or contents.
+
+**Not done or limited:**
+
+- One period for every agency; exceptions and legal holds are Module 66.
+- A file restored after its request is closed needs an Account Manager.
+- The screens were not seen in a browser.
+
+**Verified:**
+
+- `tsc --noEmit` exit 0. **Database change:** the retention settings (one row) and four fields on documents (file kept, purged, restored and by whom), with indexes for the run. `db:push` adds them; the seed has nothing new.
+- **99 tests passed** (`script/verify-desk-retention.ts`): the rules and defaults; the settings (refused to an Account Manager, a VA and an agency admin; refused below 7, above 365, fractions, text or missing; the edges allowed; who saved; audited from and to; nothing logged without a change; a stale form refused; the routes); removing (the file kept; listed under recently removed for the remover and the Account Manager, not another VA or the agency; the listing logged); restoring (refused as not found to another VA, the agency and an Account Manager outside the agency, and logged; by the remover; by an agency user through the route; on a closed request only by a manager; past the period refused, and back within reach when the period is lengthened; files removed before this module never offered; the 50-file limit; the history entry, the audit, the activity time); the run (a file 31 days removed purged, one 29 days kept, older-style and other agencies' untouched; storage failing and missing; longer and shorter periods; drafts 31 and 45 days old removed with their rows, a 29-day one kept, committed, part-committed and undone kept; logged with no names); the wiring and the screens. The Desk's retention settings are compared before and after: unchanged.
+- **The task documents suite** now expects the stored copy kept on removal; **the permission suite** finds the 2 new routes (89) and adds the restore route to its cross-agency attacks.
+- **Fault check:** 45 deliberate faults across the settings, the run, removing, restoring, the access rule and the views; **42 caught**. The three missed change nothing: committed imports and files removed before this module are still refused by the claim each item goes through, and deleting an import already removes its rows.
+- **The navigation and position suites** count one more Desk setup page (12 for the Super Admin, 11 for the COO).
+- Full regression: **65 suites, 5,407 checks, all passing**, `tsc` clean, on the local test database.
+
 ### Phase 3 — Task System Core (17 h)
 
 | # | Module | Hours | Change | Status |
@@ -3236,7 +3271,7 @@ From the client's feedback and answers of 24 November 2026 (Section 11). One par
 | 62 | Targets: the client's 17 internal targets entered; recurring loss-run follow-up every 3 business days; total elapsed time and the policy expiration shown beside waiting statuses | 3.5 | ✏️ D5 | ✅ Done |
 | 63 | Automatic renewal work from policy expirations: outreach 120 days before, remarketing preparation 45–60 days before | 4.0 | 🆕 D5 | ✅ Done |
 | 64 | Business calendar per agency: hours, time zone and holidays, used by targets, alerts and turnaround | 3.0 | ✏️ D2 | ✅ Done |
-| 65 | Retention settings: unfinished imports expire after 30 days; removed documents recoverable for 30 days, then purged | 3.0 | 🆕 Retention | ⬜ To do |
+| 65 | Retention settings: unfinished imports expire after 30 days; removed documents recoverable for 30 days, then purged | 3.0 | 🆕 Retention | ✅ Done |
 | 66 | Long-term retention: completed task history, audit log and import history kept 7 years (configurable); legal holds and exceptions per agency or request | 2.5 | 🆕 Retention | ⬜ To do |
 | 67 | Test agency with fictional insureds, policies and an AMS import file | 1.5 | 🆕 | ⬜ To do |
 | 68 | Pre-launch walkthrough of the client's scenarios, including positions, approvals and credits; fixes; handover report updated | 4.0 | 🆕 | ⬜ To do |

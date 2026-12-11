@@ -20,6 +20,7 @@ import {
 } from './import-headers';
 import { ImportFileError, parseImportFile, type ParsedFile } from './import-parse';
 import { looksLikeCredential } from './profile';
+import { draftExpiresAt, loadRetention } from './retention';
 
 type Db = PrismaClient;
 
@@ -220,8 +221,13 @@ export async function stageImport(db: Db, scope: DeskScope, upload: ImportUpload
 
 export async function listImports(db: Db, scope: DeskScope, opts: { agencyId?: string | null } = {}, ctx: GuardContext = {}) {
   const agencyId = await importAgency(db, scope, opts.agencyId, ctx);
-  const batches = await db.importBatch.findMany({ where: { agencyId }, orderBy: { createdAt: 'desc' }, take: LIST_LIMIT });
-  return { imports: batches.map(batchView) };
+  const [batches, retention] = await Promise.all([
+    db.importBatch.findMany({ where: { agencyId }, orderBy: { createdAt: 'desc' }, take: LIST_LIMIT }),
+    loadRetention(db),
+  ]);
+  // Module 65: when an unfinished import is removed if nobody finishes or changes it.
+  const expiresAt = (b: BatchRow) => (b.status === 'STAGED' || b.status === 'FAILED' ? draftExpiresAt(b.updatedAt, retention).toISOString() : null);
+  return { imports: batches.map((b) => ({ ...batchView(b), expiresAt: expiresAt(b) })), draftDays: retention.importDraftDays };
 }
 
 export async function getImport(db: Db, scope: DeskScope, id: string, ctx: GuardContext = {}) {

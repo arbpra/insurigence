@@ -22,7 +22,7 @@ import { loadOverageSettings, mayAuthorise } from './overage-authorisation';
 import { notForAgencies } from './task-queue';
 import { statusMoves } from './task-statuses';
 import { CLOSED_STATUSES, NOT_FOLLOW_UP, TOP_LEVEL, UNASSIGNED, UNROUTED } from './task-filters';
-import { taskDocumentsFor } from './task-documents';
+import { removedDocumentsFor, taskDocumentsFor } from './task-documents';
 import { notifyEscalated, notifyStatusChanged, notifyTaskAssigned, notifyTaskCreated, notifyTaskNote } from './notifications';
 
 type Db = PrismaClient;
@@ -372,11 +372,13 @@ export async function getTaskDetail(db: Db, scope: DeskScope, taskId: string, ct
     : [];
   const actors = new Map<string, Actor>(people.map((p) => [p.id, p]));
   const documents = await taskDocumentsFor(db, scope, task);
+  // Module 65: removed files this person could still restore.
+  const removedDocuments = await removedDocumentsFor(db, scope, task);
   const family = scope.kind === 'AGENCY' ? null : await subtaskFamily(db, scope, task);
   await recordAudit(db, {
     actor: { id: scope.userId, role: scope.role }, action: 'task.viewed', entityType: 'Task', entityId: task.id, agencyId: task.agencyId,
     // Which files were listed, so a later question about who saw a file can be answered.
-    metadata: { reference: task.reference, documentIds: documents.map((d) => d.id) }, ...ctx,
+    metadata: { reference: task.reference, documentIds: documents.map((d) => d.id), ...(removedDocuments.length ? { removedDocumentIds: removedDocuments.map((d) => d.id) } : {}) }, ...ctx,
   });
   return {
     ...viewFor(scope, task, new Date()),
@@ -385,6 +387,7 @@ export async function getTaskDetail(db: Db, scope: DeskScope, taskId: string, ct
     // Module 53: internal, so never for agency users.
     ...(scope.kind === 'AGENCY' ? {} : { classification: await taskClassification(db, scope, task) }),
     documents,
+    removedDocuments,
     ...(family ?? {}),
     // The pods a manager can move it to.
     ...(isManager(scope) ? { pods: await db.pod.findMany({ where: { isActive: true }, select: { id: true, name: true }, orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }] }) } : {}),

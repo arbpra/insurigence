@@ -1,16 +1,16 @@
 /**
  * Runs once when the server starts (Next.js). Starts the Desk's alert check
  * on a timer when DESK_ALERT_CHECK_MINUTES is set (lib/desk/alert-schedule.ts),
- * followed by the remarketing credit run (Module 56) and automatic renewal
- * work (Module 63), each in its own try.
+ * followed by the remarketing credit run (Module 56), automatic renewal
+ * work (Module 63) and the retention run (Module 65), each in its own try.
  */
 export async function register() {
   if (process.env.NEXT_RUNTIME !== 'nodejs') return;
   const { checkIntervalMinutes } = await import('./lib/desk/alert-schedule');
   const minutes = checkIntervalMinutes();
   if (!minutes) return;
-  const [{ default: prisma }, { runAlertCheck }, { runCreditJob }, { runRenewalJob }] = await Promise.all([
-    import('./lib/prisma'), import('./lib/desk/alerts'), import('./lib/desk/credit-admin'), import('./lib/desk/renewals'),
+  const [{ default: prisma }, { runAlertCheck }, { runCreditJob }, { runRenewalJob }, { runRetentionJob }] = await Promise.all([
+    import('./lib/prisma'), import('./lib/desk/alerts'), import('./lib/desk/credit-admin'), import('./lib/desk/renewals'), import('./lib/desk/retention'),
   ]);
   let running = false;
   const tick = async () => {
@@ -35,6 +35,13 @@ export async function register() {
       if (n.renewals || n.preparations || n.failed) console.log('[desk/renewals]', JSON.stringify(n));
     } catch (err) {
       console.error('[desk/renewals] scheduled run failed', err);
+    }
+    try {
+      // Module 65: unfinished imports and removed documents past their retention period.
+      const k = await runRetentionJob(prisma);
+      if (k.importsExpired || k.documentsPurged || k.failed) console.log('[desk/retention]', JSON.stringify(k));
+    } catch (err) {
+      console.error('[desk/retention] scheduled run failed', err);
     } finally {
       running = false;
     }

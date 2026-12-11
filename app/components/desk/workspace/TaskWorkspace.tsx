@@ -9,6 +9,7 @@ import { SERVICE_CATEGORY_LABELS } from '@/lib/desk/billing';
 import { dollars } from '@/lib/desk/plan-view';
 import { CHARGE_PRICING_LABELS } from '@/lib/desk/pricing';
 import { DOCUMENT_ACCEPT, DOCUMENT_KINDS_TEXT, formatBytes, precheckDocument } from '@/lib/desk/document-files';
+import { RemovedDocuments, type RemovedDoc } from '@/components/desk/RemovedDocuments';
 import { DocumentClassifier, UNCLASSIFIED, appendClassification, classified, useDocumentCategories, type Classification } from '@/components/desk/documents/DocumentClassifier';
 import { STATUS_LABELS, moveLabel, needsReason, reasonPrompt } from '@/lib/desk/task-statuses';
 import { MAX_CREDITS, MAX_UNITS, NOTE_MAX, REVIEW_REASON_MAX, SUBTASK_TITLE_MAX, eventLines, eventTitle, reviewBody, type ReviewState, type StaffEvent } from '@/lib/desk/task-workspace';
@@ -52,6 +53,8 @@ interface Detail {
   /** Module 53: null on a subtask. */
   classification?: TaskClassificationView | null;
   documents: Doc[];
+  /** Module 65: removed files this person can still restore. */
+  removedDocuments?: RemovedDoc[];
   events: StaffEvent[];
   eventsTotal: number;
 }
@@ -214,8 +217,12 @@ export function TaskWorkspace({ taskId, userId }: { taskId: string; userId: stri
   }
 
   function removeDoc(doc: Doc) {
-    if (!window.confirm(`Remove ${doc.fileName}? It stays in the history as removed.`)) return;
+    if (!window.confirm(`Remove ${doc.fileName}? It stays in the history as removed, and can be restored for a while.`)) return;
     void act(() => api(`/api/desk/documents/${doc.id}`, { method: 'DELETE' }), `${doc.fileName} removed.`);
+  }
+
+  function restoreDoc(doc: RemovedDoc) {
+    void act(() => api(`/api/desk/documents/${doc.id}/restore`, { method: 'POST' }), `${doc.fileName} restored.`);
   }
 
   async function addSubtask() {
@@ -520,6 +527,7 @@ export function TaskWorkspace({ taskId, userId }: { taskId: string; userId: stri
                 </li>
               ))}
             </ul>
+            <RemovedDocuments items={task.removedDocuments} busy={busy} onRestore={restoreDoc} testId="desk-task-removed" />
             {p.addDocuments && (
               <div className="grid gap-2 border-t border-slate-100 pt-3" data-testid="desk-task-upload">
                 <input ref={fileInput} type="file" accept={DOCUMENT_ACCEPT} aria-label="File" className="text-sm min-w-0"
