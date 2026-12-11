@@ -55,6 +55,16 @@ export async function removeDemo(db: Db, domain = DEMO_DOMAIN) {
   if (outsiders) throw new Error(`A demo agency has ${outsiders} people who aren't part of the demo; nothing was removed.`);
 
   await db.deskNotification.deleteMany({ where: { OR: [{ agencyId }, { recipientId: byUser }] } });
+  // Modules 61–66: in-app items and preferences, agency calendars, renewal
+  // claims, retention exceptions and legal holds, and covers between people.
+  await db.deskInboxItem.deleteMany({ where: { OR: [{ agencyId }, { recipientId: byUser }] } });
+  await db.deskNotificationPreference.deleteMany({ where: { userId: byUser } });
+  await db.agencyHoliday.deleteMany({ where: { agencyId } });
+  await db.agencyCalendar.deleteMany({ where: { agencyId } });
+  await db.deskAutoTaskClaim.deleteMany({ where: { agencyId } });
+  await db.deskAgencyRetention.deleteMany({ where: { agencyId } });
+  await db.deskLegalHold.deleteMany({ where: { agencyId } });
+  await db.deskCoverage.deleteMany({ where: { OR: [{ absentUserId: byUser }, { coverUserId: byUser }] } });
   await db.deskMessage.deleteMany({ where: { agencyId } });
   await db.deskMessageRead.deleteMany({ where: { OR: [{ agencyId }, { userId: byUser }] } });
   // Phase 7: the live credit job issues the demo agencies' monthly credits, and

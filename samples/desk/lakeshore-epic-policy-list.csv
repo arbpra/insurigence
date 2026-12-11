@@ -1,0 +1,20 @@
+Lookup Code,Account Name,Address,City,State,Zip,Phone,Email,Producer,Policy Number,Line of Business,Writing Company,Effective Date,Expiration Date,Annual Premium,Policy Status
+ACMEW-01,Acme Welding & Fabrication,410 Industrial Dr,Grand Rapids,MI,49503,(616) 555-0141,office@acmewelding.example,"Kowalski, Dana",GL-912001,General Liability,Northshore Casualty,03/01/2027,03/01/2028,"$12,480.00",Active
+ACMEW-01,Acme Welding & Fabrication,410 Industrial Dr,Grand Rapids,MI,49503,(616) 555-0141,office@acmewelding.example,"Kowalski, Dana",WC-912002,Workers Compensation,Wolverine Workers Comp,03/01/2027,03/01/2028,"$26,900.00",Active
+BAYPT-01,Bay Point Apartments,22 Shoreline Ave,Muskegon,MI,49440,(231) 555-0187,manager@baypoint.example,"Ortiz, Ben",CP-912010,Commercial Property,Huron Indemnity,04/15/2027,04/15/2028,"$31,250.00",Active
+BAYPT-01,Bay Point Apartments,22 Shoreline Ave,Muskegon,MI,49440,(231) 555-0187,manager@baypoint.example,"Ortiz, Ben",GL-912011,General Liability,Northshore Casualty,04/15/2027,04/15/2028,"$8,700.00",Active
+BAYPT-01,Bay Point Apartments,22 Shoreline Ave,Muskegon,MI,49440,(231) 555-0187,manager@baypoint.example,"Ortiz, Ben",UMB-912012,Umbrella,Midwest Specialty,04/15/2027,04/15/2028,"$5,400.00",Active
+CEDRK-01,Cedar Rock Coffee Roasters,7 Front St,Traverse City,MI,49684,(231) 555-0112,hello@cedarrock.example,"Kowalski, Dana",BOP-912020,Business Owners,Great Lakes Mutual,02/01/2027,02/01/2028,"$2,980.00",Active
+DUNEE-01,Dune Edge Electrical,88 Lakeshore Blvd,Holland,MI,49423,(616) 555-0168,jobs@duneedge.example,"Ortiz, Ben",GL-912030,General Liability,Midwest Specialty,05/01/2027,05/01/2028,"$9,150.00",Active
+DUNEE-01,Dune Edge Electrical,88 Lakeshore Blvd,Holland,MI,49423,(616) 555-0168,jobs@duneedge.example,"Ortiz, Ben",CA-912031,Commercial Auto,Northshore Casualty,05/01/2027,05/01/2028,"$7,600.00",Active
+ELMWD-01,Elmwood Family Practice,150 Elm St,Lansing,MI,48933,(517) 555-0190,admin@elmwoodfp.example,"Kowalski, Dana",PL-912040,Professional Liability,Midwest Specialty,06/01/2027,06/01/2028,"$15,700.00",Active
+FRNTR-01,Frontier Trucking Co,900 Depot Rd,Kalamazoo,MI,49007,(269) 555-0133,dispatch@frontier.example,"Ortiz, Ben",CA-912050,Commercial Auto,Northshore Casualty,01/15/2027,01/15/2028,"$88,400.00",Active
+FRNTR-01,Frontier Trucking Co,900 Depot Rd,Kalamazoo,MI,49007,(269) 555-0133,dispatch@frontier.example,"Ortiz, Ben",IM-912051,Motor Truck Cargo,Huron Indemnity,01/15/2027,01/15/2028,"$10,200.00",Active
+GLDNH-01,Golden Hour Photography,3 Main St,Holland,MI,49423,(616) 555-0109,studio@goldenhour.example,"Fischer, Paul",BOP-912060,Business Owners,Great Lakes Mutual,03/20/2027,03/20/2028,"$1,450.00",Active
+HILLT-01,Hilltop Daycare,61 Ridge Rd,Grand Rapids,MI,49505,(616) 555-0175,care@hilltop.example,"Kowalski, Dana",GL-912070,General Liability,Midwest Specialty,07/01/2027,07/01/2028,"$4,300.00",Active
+HILLT-01,Hilltop Daycare,61 Ridge Rd,Grand Rapids,MI,49505,(616) 555-0175,care@hilltop.example,"Kowalski, Dana",AM-912071,Abuse & Molestation,Midwest Specialty,07/01/2027,07/01/2028,"$1,900.00",Quoted
+INDGO-01,Indigo Print Shop,19 Cass Ave,Lansing,MI,48912,(517) 555-0122,orders@indigoprint.example,"Ortiz, Ben",BOP-912080,Business Owners,Great Lakes Mutual,02/10/2027,02/10/2028,"$2,200.00",Cancelled
+JUNPR-01,Juniper Yoga Studio,5 Bay St,Traverse City,MI,49686,(231) 555-0158,namaste@juniper.example,"Kowalski, Dana",BOP-912090,Business Owners,Great Lakes Mutual,08/01/2027,13/45/2028,"$1,250.00",Active
+KNGFR-01,Kingfisher Outfitters,240 River Rd,Muskegon,MI,49441,(231) 555-0144,shop@kingfisher.example,"Ortiz, Ben",BOP-912100,Business Owners,Great Lakes Mutual,05/15/2027,05/15/2028,"$3,150.00",Reinstated
+MAPLE-01,Maple Street Bakery,12 Maple St,Grand Rapids,MI,49503,(616) 555-0100,rosa@maplestreet.example,"Kowalski, Dana",BOP-410022,Business Owners,Great Lakes Mutual,01/01/2027,01/01/2028,"$3,850.00",Active
+MAPLE-01,Maple Street Bakery,12 Maple St,Grand Rapids,MI,49503,(616) 555-0100,rosa@maplestreet.example,"Kowalski, Dana",CA-912110,Commercial Auto,Northshore Casualty,01/01/2027,01/01/2028,"$2,640.00",Active

@@ -3244,6 +3244,73 @@ Module 1–44 suites re-run: all 43 earlier Desk suites passed (3,688 checks; 3,
 - **Fault check:** 74 deliberate faults across the settings, exceptions, holds, the run and the screens; **70 caught**. The first pass found three gaps, now closed: a hold placed on a subtask didn't show on its main request's screen (the run already kept the whole request; the screen now matches), and there were no tests for an agency both on hold and with its own shorter period, or for an old subtask still open. The four left change nothing: lifting a hold twice is refused by the second guard too; a request's history and an import's rows are deleted with them anyway; and a request's title can't reach the log, because the request is gone before the entry is written.
 - Full regression: **66 suites, 5,526 checks, all passing**, `tsc` clean, on the local test database. On the way, the overage-prices suite failed on a check that a price's amounts stay out of the log: it searched the whole entry, including a test code made from the clock, whose digits currently contain "700". It now leaves the code out of that search.
 
+**Module 67 — Test agency with fictional insureds, policies and AMS import files (✅ complete, 11 Dec 2026)**
+
+**Built:**
+
+- **One command, separate from the demo:** `npm run db:seed:desk-test`, code in `lib/desk/test-agency.ts`. `-- --remove` and `-- --reset` work as for the demo. It refuses if the test agency is already there.
+- **Lakeshore Insurance Group (test):**
+  - Applied Epic as its AMS, the Growth plan, and an Owner / Admin, a CSR with the whole book and two Producers.
+  - **24 fictional accounts and 40 policies,** each account classified (all three classes used) and 16 assigned to a producer. Expirations are set from the day it is created: one lapsed (marked expired), several 45–60 days out (remarketing preparation) and several around 120 days out (renewal outreach); the rest run through the year.
+  - **Overage settings that ask for approval:** standard overages approved automatically within $250 a request and $1,000 a month, authorised by the Owner / Admin and the CSR.
+  - No requests: the walkthrough (Module 68) files them.
+- **A test Desk team holding every position, on the client's reporting lines:**
+  - the COO;
+  - the Director of Agency Operations, then a Senior Account Manager, then an Account Manager;
+  - the Director of Virtual Operations, then a Pod Leader (also a VA) leading three pods, then three VAs (Service / AMS, Renewals, New business).
+
+  The Account Manager looks after the agency and the Senior Account Manager is the backup. The agency authorises each of them by name, never whole pods.
+- **Two AMS export files in `samples/desk/`,** written by the same code (`-- --files <folder>`). Both use fixed dates, as a real export would:
+  - **An Applied Epic style policy list (CSV), 19 rows:**
+    - 9 new accounts and 16 policies, with producers given as "Last, First";
+    - one producer nobody matches;
+    - an account already in the book, with a policy already there (a duplicate) and a new one;
+    - a cancelled and a quoted policy;
+    - two rows with mistakes: an impossible date and an unknown status.
+  - **A HawkSoft style client export (Excel), 16 rows:**
+    - a title block above the column names;
+    - dates and premiums as real spreadsheet values, with date and currency formats;
+    - agents given as "First Last";
+    - 10 accounts and 16 policies, no problems.
+
+  Every column of both is matched automatically. The workbook is written with the zip library the importer already uses; no new dependency.
+- **Also fixed: removing the demo** missed records added since Module 45: in-app notifications and preferences, agency calendars and days off, renewal claims, agency retention periods, legal holds and covers between people. The test agency is removed the same way, so both now take them.
+
+**Design decisions and their consequences:**
+
+- **Its own domain** (`desk-test.invalid`, which can't receive mail), so the test agency and the demo are loaded and removed independently.
+- **Its own Desk team** (the user's choice), so the walkthrough can sign in as each position without giving positions to real people or to the demo team.
+- **Like the demo, its VAs and Pod Leader sit in the real pods,** so it must be removed before real agencies go live.
+- **The import files are part of the repository**, and the suite checks they match the code that writes them.
+
+**Not done or limited:**
+
+- **The files were made for The Desk, not exported from a real AMS.** Real exports are still needed from the client.
+- The Excel file was read by The Desk's own importer only; it hasn't been opened in Excel.
+- **Not loaded on the live site:** that is the owner's decision.
+
+**Verified:**
+
+- `tsc --noEmit` exit 0. No database change.
+- **57 tests passed** (`script/verify-desk-test-agency.ts`, on a temporary domain of its own):
+  - **the files:** two of them; the same every time; the copies in the repository match; one line per policy; fictional addresses;
+  - **seeding:** a short password refused, creating nothing; created as described; a second time refused with the reason, creating nothing more; 13 sign-ins on the domain, none reachable by email, each working with the password;
+  - **the team:** one person in every position; the reporting lines; who may approve charges, and that the Director of Virtual Operations has no billing authority; the Account Manager and backup; access by name only;
+  - **the agency:** the plan, the overage settings and authorisers; the lapsed, 45–60 day, 120 day and later expirations; the classifications; each producer's accounts; no requests;
+  - **who sees what,** with a request filed by the Owner / Admin: routed to Service / AMS; seen by its VA, the Pod Leader, the Account Manager, the Senior Account Manager, both Directors and the COO, but not the other VAs; seen by its producer and the CSR, not the other producer;
+  - **both files imported through the real pipeline** as the Owner / Admin:
+    - every column matched;
+    - the problems found and named;
+    - the duplicate and the existing account;
+    - the unknown producer named;
+    - committed exactly as previewed, with producers matched and statuses kept;
+    - the title block found;
+    - a spreadsheet date and premium read exactly;
+  - **removal:** everything taken, including the newer records; the real pods kept; the command's wiring.
+- The command itself was run on the local test database: created, refused a second time, and removed (1 agency, 13 people).
+- **Fault check:** 24 deliberate faults; **23 caught**. The first pass missed two that are now tested: seeding a second time (it failed anyway, on the first email, but not with the message) and the CSR's whole-book access. The one left changes nothing: deleting a person already removes their covers.
+- Full regression: **67 suites, 5,583 checks, all passing**, `tsc` clean, on the local test database. The demo suite (83 checks) passes with the wider removal.
+
 ### Phase 3 — Task System Core (17 h)
 
 | # | Module | Hours | Change | Status |
@@ -3309,7 +3376,7 @@ From the client's feedback and answers of 24 November 2026 (Section 11). One par
 | 64 | Business calendar per agency: hours, time zone and holidays, used by targets, alerts and turnaround | 3.0 | ✏️ D2 | ✅ Done |
 | 65 | Retention settings: unfinished imports expire after 30 days; removed documents recoverable for 30 days, then purged | 3.0 | 🆕 Retention | ✅ Done |
 | 66 | Long-term retention: completed task history, audit log and import history kept 7 years (configurable); legal holds and exceptions per agency or request | 2.5 | 🆕 Retention | ✅ Done |
-| 67 | Test agency with fictional insureds, policies and an AMS import file | 1.5 | 🆕 | ⬜ To do |
+| 67 | Test agency with fictional insureds, policies and an AMS import file | 1.5 | 🆕 | ✅ Done |
 | 68 | Pre-launch walkthrough of the client's scenarios, including positions, approvals and credits; fixes; handover report updated | 4.0 | 🆕 | ⬜ To do |
 
 ---

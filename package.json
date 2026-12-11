@@ -12,6 +12,7 @@
     "db:seed": "tsx prisma/seed.ts",
     "db:seed:desk": "tsx script/seed-desk.ts",
     "db:seed:desk-demo": "tsx script/seed-desk-demo.ts",
+    "db:seed:desk-test": "tsx script/seed-desk-test-agency.ts",
     "postinstall": "prisma generate"
   },
   "dependencies": {
