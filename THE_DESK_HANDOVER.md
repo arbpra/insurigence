@@ -189,11 +189,11 @@ Each step is recorded in the request's history. Every action by anyone is also r
 
 ## 3. How it was tested
 
-- **63 automated test suites** with **5,228 checks**:
+- **63 automated test suites** with **5,229 checks**:
   - 43 Desk suites from Modules 1–44;
   - the demo walkthrough (83 checks);
   - restricting a request to named people (57 checks);
-  - positions (75 checks), access by position (91 checks) and Pod Leaders (94 checks), the dashboards (62 checks), classification (67 checks), plans (64 checks), overage prices (87 checks) and remarketing credits (88 checks) and overage authorisation (85 checks), charge approval (92 checks), document categories (81 checks), the escalation ladder (54 checks), notifications (107 checks), targets and follow-ups (93 checks) and automatic renewals (52 checks);
+  - positions (75 checks), access by position (91 checks) and Pod Leaders (94 checks), the dashboards (62 checks), classification (67 checks), plans (64 checks), overage prices (87 checks) and remarketing credits (88 checks) and overage authorisation (85 checks), charge approval (92 checks), document categories (81 checks), the escalation ladder (54 checks), notifications (107 checks), targets and follow-ups (93 checks) and automatic renewals (53 checks);
   - the two older text-matching and user-responses suites (25 checks).
 
   They all pass. They run against the real database through the real API routes, signed in as real people. Each one cleans up its own temporary records.

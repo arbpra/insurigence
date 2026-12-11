@@ -231,6 +231,8 @@ function pureLogic() {
     ok('each run is recorded, counts only', !!record && typeof (record.result as Json)?.renewals === 'number' && record.error === null);
     const cron = read('app/api/desk/cron/alerts/route.ts');
     ok('the scheduled check runs it, for every agency', cron.includes('const renewals = await runRenewalJob(prisma);') && cron.includes('renewals }'));
+    const timer = read('instrumentation.ts');
+    ok('the in-app timer (what the live site uses), in its own try, after the credits', /runCreditJob\(prisma\)[\s\S]*\}\s*try \{[\s\S]*runRenewalJob\(prisma\)/.test(timer) && timer.includes("import('./lib/desk/renewals')"));
     ok('and the one-off script', read('script/desk-alert-check.ts').includes('await runRenewalJob(prisma)') && read('script/desk-alert-check.ts').includes('r.renewals.failed'));
 
     console.log('Screens');
