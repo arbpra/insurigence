@@ -703,3 +703,29 @@ export async function notifyFollowUpDue(db: Db, task: NotifiableTask, info: { wa
     }));
   });
 }
+
+/**
+ * Module 63: a renewal request The Desk opened itself from a policy's
+ * expiration. The agency's Owner / Admins (nobody filed it), and its Account
+ * Manager. Like every notice, no title or policy details: the request has them.
+ */
+export async function notifyRenewalStarted(db: Db, task: NotifiableTask): Promise<void> {
+  await safely('renewal started', async () => {
+    const people = await agencyRecipients(db, task, '');
+    await deliver(db, { event: 'RENEWAL_STARTED', agencyId: task.agencyId, taskId: task.id }, people, () => ({
+      headline: `Renewal started: request #${task.reference}`,
+      detail: 'Your Desk team has opened a renewal request for one of your policies nearing expiration. Open the request to see which policy.',
+      actionUrl: agencyRequestUrl(task.id), actionLabel: 'View the request',
+    }));
+  });
+  await safely('renewal opened', async () => {
+    const people = await firstReachable(db, [[task.amId]], '', canOpen(db, task.id));
+    if (!people.length) return;
+    const agency = await agencyName(db, task.agencyId);
+    await deliver(db, { event: 'REQUEST_RECEIVED', agencyId: task.agencyId, taskId: task.id }, people, () => ({
+      headline: `Renewal request #${task.reference} opened for ${agency}`,
+      detail: `The Desk opened a renewal request for ${agency} automatically, from a policy nearing expiration.`,
+      actionUrl: staffTaskUrl(task.id), actionLabel: 'Open the request',
+    }));
+  });
+}

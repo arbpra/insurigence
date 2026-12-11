@@ -160,7 +160,7 @@ export async function createTask(db: Db, scope: DeskScope, input: CreateTaskInpu
   }, ctx);
 }
 
-interface NewTask {
+export interface NewTask {
   agencyId: string; insuredId: string | null; policyId: string | null;
   type: TaskType; title: string; description: string | null; complexity: TaskComplexity;
   priority: TaskPriority | null;
@@ -168,6 +168,8 @@ interface NewTask {
   parent: Task | null;
   /** Set for a follow-up (a subtask made by a rule when its request was completed). */
   followUp?: { ruleId: string; podId: string | null; billable: boolean } | null;
+  /** Module 63: made by The Desk itself (no person), and why, e.g. { automatic: 'renewal' }. */
+  automatic?: Record<string, string | number | boolean> | null;
 }
 
 type PreparedTask = Awaited<ReturnType<typeof prepareTask>>;
@@ -220,8 +222,10 @@ async function prepareTask(db: Db, input: NewTask) {
   return { ...input, priority, now, target, due, slaTarget, reference, podId, amId };
 }
 
-async function writeTask(tx: Prisma.TransactionClient, scope: DeskScope, p: PreparedTask, ctx: Ctx): Promise<Task> {
+/** `scope` null: The Desk made it itself (Module 63), with no person acting. */
+async function writeTask(tx: Prisma.TransactionClient, scope: DeskScope | null, p: PreparedTask, ctx: Ctx): Promise<Task> {
   const { agencyId, insuredId, policyId, type, title, description, complexity, parent, followUp, priority, now, target, due, slaTarget, reference, podId, amId } = p;
+  const actorId = followUp || !scope ? null : scope.userId;
   // A follow-up is made as its request completes, inside that save. Any other subtask needs an open request.
   if (parent && !followUp) {
     // Only while the parent is still open; this write also makes a simultaneous completion conflict.
@@ -233,7 +237,7 @@ async function writeTask(tx: Prisma.TransactionClient, scope: DeskScope, p: Prep
   }
   // A subtask is part of its request's service, so non-billable; a follow-up is unless its rule says billable.
   const billing = followUp ? (followUp.billable ? {} : { nonBillable: true }) : parent ? { nonBillable: true } : {};
-  const automatic = followUp ? { automatic: 'follow_up', followUpRuleId: followUp.ruleId } : null;
+  const automatic = followUp ? { automatic: 'follow_up', followUpRuleId: followUp.ruleId } : p.automatic ?? null;
   const task = await tx.task.create({
     data: {
       reference, agencyId, insuredId, policyId, type, title, description, priority, complexity,
@@ -243,8 +247,8 @@ async function writeTask(tx: Prisma.TransactionClient, scope: DeskScope, p: Prep
       dueAt: due?.dueAt ?? null,
       slaDueAt: due?.dueAt ?? null,
       slaTarget: slaTarget ?? undefined,
-      source: scope.kind === 'AGENCY' ? 'AGENCY' : 'INTERNAL',
-      createdById: scope.userId,
+      source: !scope ? 'SYSTEM' : scope.kind === 'AGENCY' ? 'AGENCY' : 'INTERNAL',
+      createdById: scope?.userId ?? null,
       restrictedToUserIds: parent?.restrictedToUserIds ?? [],
       restrictionReason: parent?.restrictionReason ?? null,
       ...defaultBilling(type),
@@ -255,15 +259,15 @@ async function writeTask(tx: Prisma.TransactionClient, scope: DeskScope, p: Prep
   await tx.taskEvent.create({
     // A subtask is the team's own work: its history is internal. A follow-up is made by its rule, not a person.
     data: {
-      taskId: task.id, agencyId, actorId: followUp ? null : scope.userId, kind: 'CREATED', visibility: parent ? 'INTERNAL' : 'AGENCY', body: title, toStatus: 'NEW',
+      taskId: task.id, agencyId, actorId, kind: 'CREATED', visibility: parent ? 'INTERNAL' : 'AGENCY', body: title, toStatus: 'NEW',
       ...(automatic ? { metadata: automatic } : {}),
     },
   });
   if (parent) {
     await tx.taskEvent.create({
       data: {
-        taskId: parent.id, agencyId, actorId: followUp ? null : scope.userId, kind: 'SUBTASK_CREATED', body: title,
-        metadata: { subtaskId: task.id, reference, ...(followUp ? { followUp: true } : {}) },
+        taskId: parent.id, agencyId, actorId, kind: 'SUBTASK_CREATED', body: title,
+        metadata: { subtaskId: task.id, reference, ...(followUp ? { followUp: true } : {}), ...(p.automatic ? { automatic: String(p.automatic.automatic) } : {}) },
       },
     });
   }
@@ -273,7 +277,7 @@ async function writeTask(tx: Prisma.TransactionClient, scope: DeskScope, p: Prep
     });
   }
   await recordAudit(tx, {
-    actor: actorOf(scope), action: 'task.created', entityType: 'Task', entityId: task.id, agencyId,
+    actor: scope ? actorOf(scope) : null, action: 'task.created', entityType: 'Task', entityId: task.id, agencyId,
     metadata: {
       reference, type, priority, complexity, podId, amId, insuredId, policyId, targetId: target?.id ?? null, dueAt: due?.dueAt.toISOString() ?? null,
       ...(parent ? { parentTaskId: parent.id, parentReference: parent.reference } : {}),
@@ -282,6 +286,16 @@ async function writeTask(tx: Prisma.TransactionClient, scope: DeskScope, p: Prep
     ...ctx,
   });
   return task;
+}
+
+/**
+ * Module 63: a task The Desk makes itself (a renewal from a policy's
+ * expiration, its remarketing preparation): routed, targeted and recorded like
+ * any other, with no person as its author. A subtask needs its request open.
+ */
+export async function createSystemTask(db: Db, input: NewTask & { automatic: Record<string, string | number | boolean> }): Promise<Task> {
+  const prepared = await prepareTask(db, input);
+  return inTransaction(db, (tx) => writeTask(tx, null, prepared, {}));
 }
 
 /**

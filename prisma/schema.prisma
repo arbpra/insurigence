@@ -187,6 +187,8 @@ model Agency {
   /// Where the agency's AMS / carrier logins live in the password manager,
   /// e.g. "1Password › Desk › Acme Insurance". A pointer only — never a secret.
   credentialVaultRef   String?
+  /// Module 63: renewal requests are opened automatically from policy expirations. Off until turned on.
+  deskAutoRenewals     Boolean   @default(false)
 
   createdAt            DateTime @default(now())
   updatedAt            DateTime @updatedAt
@@ -1956,6 +1958,24 @@ enum CreditEntryKind {
   EXPIRED
 }
 
+/// Module 63: one row per piece of work made automatically from a policy's
+/// expiration, so it is made once, even by two runs at once. Both key fields
+/// are always set (a unique index on Mongo rejects a second missing value).
+model DeskAutoTaskClaim {
+  id         String   @id @default(auto()) @map("_id") @db.ObjectId
+  /// RENEWAL or REMARKETING_PREP.
+  kind       String
+  policyId   String   @db.ObjectId
+  /// The expiration the work is for: the next term's gets its own.
+  expiration DateTime
+  agencyId   String   @db.ObjectId
+  taskId     String?  @db.ObjectId
+  createdAt  DateTime @default(now())
+
+  @@unique([kind, policyId, expiration])
+  @@index([agencyId])
+}
+
 /// When a scheduled Desk job last ran and what it did (Module 41), so a
 /// manager can see the schedule is working. One row per job, e.g. "alerts".
 model DeskJobRun {
@@ -2185,6 +2205,8 @@ enum DeskNotificationEvent {
   ACCESS_CHANGED
   /// Module 62. Staff: time to follow up with the carrier or insured on a request waiting on them.
   FOLLOW_UP_DUE
+  /// Module 63. Agency: a renewal request was opened automatically.
+  RENEWAL_STARTED
 }
 
 /// SKIPPED: email isn't configured, so nothing was sent.

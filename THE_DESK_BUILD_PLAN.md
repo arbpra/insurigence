@@ -3108,6 +3108,38 @@ Module 1–44 suites re-run: all 43 earlier Desk suites passed (3,688 checks; 3,
 - **The task-service suite** now expects ACORD's 1-business-day target.
 - Full regression: **62 suites, 5,176 checks, all passing**, `tsc` clean, on the local test database.
 
+**Module 63 — Automatic renewal work from policy expirations (✅ complete, 9 Dec 2026)**
+
+**Built:**
+
+- **A switch per agency**, in its Desk setup (whoever may set up agencies): **"Open renewal requests automatically"**. **Off by default**, since renewals count against the plan's allowance; turning it on or off is audited.
+- **Renewal requests.** For an agency with it on, the scheduled run (every 15 minutes, after the alerts and credits) opens a **renewal request** for each **active** policy of an **active** account when it reaches the renewal target's **opening day (120 days before expiration)**: titled "Renewal: *account*, *line* (*policy number*)", with the expiration in its description, routed, targeted (due 90 days before) and billed like any renewal. It is made by The Desk itself (no person; source "System"; history "Opened automatically: the policy nears expiration"). **The agency's Owner / Admins** are told ("Renewal started: request #N", a new agency notification kind that each person can turn off; no title or policy in it), and **its Account Manager** ("Renewal request #N opened for *agency*").
+- **Remarketing preparation.** When the policy reaches the remarketing target's **opening day (60 days before)**, each **open** renewal request for it, automatic or filed by hand, gets an internal **"Remarketing preparation"** subtask, due by the remarketing target (45 days before), routed like remarketing work. **A subtask is never billed, so no remarketing credit is used**; if the account is remarketed, the team files a remarketing request, which uses credits or overage authorisation as before. Nobody is emailed about it; it appears in the queue. The agency never sees it.
+- **The windows come from the targets** (Routing & targets: the renewal and remarketing targets, an agency agreement's if it has one), so changing a target moves them; a business-time target, or none, uses 120 / 90 and 60 / 45.
+- **Recorded as its own scheduled job** ("renewals", counts only), and run by `script/desk-alert-check.ts` as well.
+
+**Design decisions and their consequences:**
+
+- **Once per policy term.** Each piece of work is claimed (a new `DeskAutoTaskClaim`, unique per policy and expiration) before it is made, so two runs at once make it once, and a renewal request that was **cancelled is not opened again**. The next term (a new expiration date) gets its own.
+- **Not when already filed:** a renewal request for the policy filed by the agency or the team since 30 days before the opening day counts as this term's, and none is opened.
+- **Nothing already past its target:** switching it on doesn't open requests that would be overdue at once (a policy within 90 days of expiration), nor a preparation subtask past its 45-day due day. Those policies are for the Account Manager to handle by hand; the Account Manager dashboard lists upcoming renewals (Module 34).
+- Up to 200 requests and subtasks per run; the rest wait for the next.
+- **Tasks made by The Desk itself** now exist generally (`createSystemTask`): no author, source "System", audited with no actor.
+
+**Not done or limited:**
+
+- Only renewal requests and their preparation subtasks; no other work is opened from expirations.
+- Expired, cancelled and pending policies, and accounts marked inactive, are left out.
+- The screens were not seen in a browser.
+
+**Verified:**
+
+- `tsc --noEmit` exit 0. **Database change:** the agency's switch, one new collection (the claims, with its unique index) and one notification kind. `db:push` adds them; the seed has nothing new. **Nothing happens for any agency until it is switched on.**
+- **52 tests passed** (`script/verify-desk-renewals.ts`): the windows and their edges; the title and history wording; the notification kind; the switch (off by default, nothing opened while off, refused to a VA and the agency, true or false only, audited); a renewal request for the policy entering its window, for that account, by nobody, due by the target, with its Account Manager, billable, in the agency's history, audited, claimed; none for a policy not yet due, already past its target, cancelled, of an inactive account, with no expiration, filed already this term, or of an agency with it off or without The Desk; who is told (the Owner / Admin and the Account Manager, no title or policy, not the producer); the agency seeing it; never twice (again, two runs at once, cancelled); the preparation subtask (not before 60 days, under automatic and hand-filed renewals, by nobody, never billed, no credit, due by the remarketing target, in the renewal's history, nobody emailed, once, none under a cancelled renewal even in its window, hidden from the agency); the run record; the scheduler; the screen.
+- **The in-app notification suite** lists the new agency kind.
+- **Fault check:** 30 deliberate faults across the windows, the run, the claims, the system-made tasks, the notification, the switch and the history; **29 caught**. The one missed (dropping the check for a claim before claiming) changes nothing: the claim itself, and the check for a renewal already filed, still stop it. One was first caught only indirectly (preparation under a cancelled renewal, which the test's window didn't reach); the test now puts a cancelled renewal inside the window.
+- Full regression: **63 suites, 5,228 checks, all passing**, `tsc` clean, on the local test database.
+
 ### Phase 3 — Task System Core (17 h)
 
 | # | Module | Hours | Change | Status |
@@ -3169,7 +3201,7 @@ From the client's feedback and answers of 24 November 2026 (Section 11). One par
 | 60 | Configurable escalation ladder by position (VA → Pod Leader → AM → Director of Virtual Operations → COO), separate rules for urgent requests and approaching expirations | 5.0 | ✏️ Alerts | ✅ Done |
 | 61 | Notifications for Desk staff and agency users: in-app list with unread count, role-specific events, financial notices only to authorised agency users, nothing internal shown to agencies; email / in-app preferences with mandatory notices for critical deadlines, security events and approvals | 7.0 | 🆕 Alerts | ✅ Done |
 | 62 | Targets: the client's 17 internal targets entered; recurring loss-run follow-up every 3 business days; total elapsed time and the policy expiration shown beside waiting statuses | 3.5 | ✏️ D5 | ✅ Done |
-| 63 | Automatic renewal work from policy expirations: outreach 120 days before, remarketing preparation 45–60 days before | 4.0 | 🆕 D5 | ⬜ To do |
+| 63 | Automatic renewal work from policy expirations: outreach 120 days before, remarketing preparation 45–60 days before | 4.0 | 🆕 D5 | ✅ Done |
 | 64 | Business calendar per agency: hours, time zone and holidays, used by targets, alerts and turnaround | 3.0 | ✏️ D2 | ⬜ To do |
 | 65 | Retention settings: unfinished imports expire after 30 days; removed documents recoverable for 30 days, then purged | 3.0 | 🆕 Retention | ⬜ To do |
 | 66 | Long-term retention: completed task history, audit log and import history kept 7 years (configurable); legal holds and exceptions per agency or request | 2.5 | 🆕 Retention | ⬜ To do |

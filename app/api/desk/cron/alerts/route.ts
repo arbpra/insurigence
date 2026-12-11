@@ -3,6 +3,7 @@ import prisma from '@/lib/prisma';
 import { runAlertCheck } from '@/lib/desk/alerts';
 import { cronSecret, isSchedulerRequest } from '@/lib/desk/alert-schedule';
 import { runCreditJob } from '@/lib/desk/credit-admin';
+import { runRenewalJob } from '@/lib/desk/renewals';
 
 /**
  * The scheduler's door to the alert check (Module 41). No session: the
@@ -10,7 +11,8 @@ import { runCreditJob } from '@/lib/desk/credit-admin';
  * (lib/desk/alert-schedule.ts). Answers with counts only.
  *
  * Module 56: the same run issues and expires remarketing credits and settles
- * completed work that was waiting for them.
+ * completed work that was waiting for them. Module 63: then renewal work is
+ * opened from policy expirations, for agencies that have it switched on.
  */
 export const dynamic = 'force-dynamic';
 
@@ -21,7 +23,8 @@ async function run(request: NextRequest) {
     const alerts = await runAlertCheck(prisma);
     // Its own record and its own failures: a credit problem never hides the alerts.
     const credits = await runCreditJob(prisma);
-    return NextResponse.json({ ...alerts, credits });
+    const renewals = await runRenewalJob(prisma);
+    return NextResponse.json({ ...alerts, credits, renewals });
   } catch (err) {
     console.error('[desk/cron/alerts]', err);
     return NextResponse.json({ error: 'The check failed.' }, { status: 500 });

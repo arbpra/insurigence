@@ -93,7 +93,12 @@ export function eventLines(e: StaffEvent): string[] {
 /** The headline of a history entry. The body (a note, a reason, a file name) is shown under it. */
 export function eventTitle(e: StaffEvent): string {
   switch (e.kind) {
-    case 'CREATED': return e.details.automatic === 'follow_up' ? 'Created by a follow-up rule' : 'Request filed';
+    case 'CREATED':
+      return e.details.automatic === 'follow_up' ? 'Created by a follow-up rule'
+        // Module 63: from the policy's expiration.
+        : e.details.automatic === 'renewal' ? 'Opened automatically: the policy nears expiration'
+          : e.details.automatic === 'renewal_prep' ? 'Added automatically: the remarketing window opened'
+            : 'Request filed';
     case 'STATUS_CHANGED':
       return e.fromStatus && e.toStatus ? `${STATUS_LABELS[e.fromStatus]} → ${STATUS_LABELS[e.toStatus]}` : 'Status changed';
     case 'ASSIGNED':

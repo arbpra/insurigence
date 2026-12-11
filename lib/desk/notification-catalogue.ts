@@ -47,6 +47,7 @@ export const NOTIFICATION_KINDS: Record<DeskNotificationEvent, NotificationKind>
   OVERAGE_AUTH_UNANSWERED: { label: 'Authorisation not answered', description: "An agency hasn't answered a request to authorise an overage.", group: 'Approvals and billing', side: 'STAFF', mandatory: 'approval', email: true, inApp: true },
   CHARGE_APPROVAL_NEEDED: { label: 'Charge to approve', description: 'Completed work was charged as an overage and waits for approval.', group: 'Approvals and billing', side: 'STAFF', mandatory: 'approval', email: true, inApp: true },
   // ── Agency ──
+  RENEWAL_STARTED: { label: 'Renewal started', description: 'Your Desk team opened a renewal request for a policy nearing expiration.', group: 'Requests', side: 'AGENCY', email: true, inApp: true },
   REQUEST_CONFIRMED: { label: 'Request received', description: 'Confirmation that your Desk team received your request.', group: 'Requests', side: 'AGENCY', email: true, inApp: true },
   REQUEST_UPDATED: { label: 'Request updates', description: 'Your request started, resumed, was cancelled, or has a new note from your Desk team.', group: 'Requests', side: 'AGENCY', email: false, inApp: true },
   NEEDS_ATTENTION: { label: 'Needs your attention', description: 'Your Desk team needs something from you to continue a request.', group: 'Requests', side: 'AGENCY', email: true, inApp: true },

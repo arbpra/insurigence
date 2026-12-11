@@ -102,7 +102,7 @@ export async function getAgencySetup(db: Db, scope: DeskScope, agencyId: string)
     where: { id: agencyId },
     select: {
       id: true, name: true, status: true, updatedAt: true,
-      deskEnabled: true, deskEnabledAt: true, amsSystem: true, amsSystemOther: true, deskInstructions: true, credentialVaultRef: true,
+      deskEnabled: true, deskEnabledAt: true, amsSystem: true, amsSystemOther: true, deskInstructions: true, credentialVaultRef: true, deskAutoRenewals: true,
       deskAssignment: { select: { primaryAm: { select: PERSON }, backupAm: { select: PERSON } } },
       deskPlan: { include: { allowanceOverrides: { select: { category: true, monthlyUnits: true } } } },
     },
@@ -143,6 +143,8 @@ export async function getAgencySetup(db: Db, scope: DeskScope, agencyId: string)
     amsSystemOther: agency.amsSystemOther,
     deskInstructions: agency.deskInstructions,
     credentialVaultRef: agency.credentialVaultRef,
+    /** Module 63: renewal requests opened automatically from policy expirations. */
+    autoRenewals: agency.deskAutoRenewals,
     plan: agency.deskPlan && {
       planId: agency.deskPlan.planId,
       startsOn: agency.deskPlan.startsOn.toISOString().slice(0, 10),
@@ -224,6 +226,8 @@ export interface AgencySetupInput {
   amsSystemOther?: string | null;
   deskInstructions?: string | null;
   credentialVaultRef?: string | null;
+  /** Module 63: open renewal requests automatically from policy expirations. */
+  autoRenewals?: boolean;
   plan?: PlanInput | null;
 }
 
@@ -285,11 +289,12 @@ export async function updateAgencySetup(
   assertDeskPlatform(scope, ['agencies.setup']);
   if (!isObjectId(agencyId)) throw new DeskAccessError(404, 'Not found');
   if (input.deskEnabled !== undefined && typeof input.deskEnabled !== 'boolean') throw bad('deskEnabled must be true or false.');
+  if (input.autoRenewals !== undefined && typeof input.autoRenewals !== 'boolean') throw bad('autoRenewals must be true or false.');
 
   const current = await db.agency.findUnique({
     where: { id: agencyId },
     select: {
-      id: true, updatedAt: true, deskEnabled: true, amsSystem: true, amsSystemOther: true, deskInstructions: true, credentialVaultRef: true,
+      id: true, updatedAt: true, deskEnabled: true, amsSystem: true, amsSystemOther: true, deskInstructions: true, credentialVaultRef: true, deskAutoRenewals: true,
       deskAssignment: { select: { primaryAmId: true, backupAmId: true } },
       deskPlan: { include: { allowanceOverrides: { select: { category: true, monthlyUnits: true } } } },
     },
@@ -370,6 +375,13 @@ export async function updateAgencySetup(
       agencyData.credentialVaultRef = text;
       changed.push('credentialVaultRef');
     }
+  }
+
+  // Module 63: automatic renewal work.
+  if (input.autoRenewals !== undefined && input.autoRenewals !== current.deskAutoRenewals) {
+    agencyData.deskAutoRenewals = input.autoRenewals;
+    changed.push('autoRenewals');
+    metadata.autoRenewals = { from: current.deskAutoRenewals, to: input.autoRenewals };
   }
 
   // Plan

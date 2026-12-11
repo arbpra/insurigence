@@ -28,6 +28,7 @@ interface FormState {
   amsSystemOther: string;
   deskInstructions: string;
   credentialVaultRef: string;
+  autoRenewals: boolean;
   planId: string;
   startsOn: string;
   price: string;
@@ -55,6 +56,7 @@ function toForm(s: AgencySetupView): FormState {
     amsSystemOther: s.amsSystemOther ?? '',
     deskInstructions: s.deskInstructions ?? '',
     credentialVaultRef: s.credentialVaultRef ?? '',
+    autoRenewals: s.autoRenewals,
     planId: s.plan?.planId ?? '',
     startsOn: s.plan?.startsOn ?? today(),
     price: s.plan?.monthlyPriceCents != null ? String(s.plan.monthlyPriceCents / 100) : '',
@@ -83,6 +85,7 @@ function toPayload(f: FormState, setup: AgencySetupView, confirmDisable: boolean
     amsSystemOther: f.amsSystemOther,
     deskInstructions: f.deskInstructions,
     credentialVaultRef: f.credentialVaultRef,
+    autoRenewals: f.autoRenewals,
     ...(setup.canChangePlan ? { plan: f.planId ? {
       planId: f.planId,
       startsOn: f.startsOn,
@@ -239,6 +242,18 @@ export function AgencySetupForm({ agencyId }: { agencyId: string }) {
           <label className={LABEL} htmlFor="vault">Where the logins are kept</label>
           <input id="vault" className={INPUT} maxLength={300} placeholder="e.g. 1Password › Desk › Acme Insurance" value={form.credentialVaultRef} onChange={(e) => update({ credentialVaultRef: e.target.value })} data-testid="desk-vault" />
           <p className="text-xs text-slate-500 mt-1">The location in the password manager only. Passwords are never stored in The Desk, here or in the instructions.</p>
+        </div>
+        <div className="mt-4">
+          <label className="flex items-start gap-2 text-sm text-slate-700">
+            <input type="checkbox" className="mt-0.5" checked={form.autoRenewals} onChange={(e) => update({ autoRenewals: e.target.checked })} data-testid="desk-auto-renewals" />
+            <span>
+              <span className="font-medium">Open renewal requests automatically</span>
+              <span className="block text-xs text-slate-500">
+                Each active policy gets a renewal request when it reaches the renewal target&apos;s opening day (120 days before expiration), unless one was already filed,
+                and a remarketing preparation subtask at 60 days. Renewals count against the plan&apos;s allowance. Policies already past the renewal target are left out.
+              </span>
+            </span>
+          </label>
         </div>
       </section>
 

@@ -107,8 +107,8 @@ function catalogue() {
     'TASK_DUE_SOON', 'TASK_OVERDUE', 'TASK_ESCALATED', 'OVERAGE_AUTH_UNANSWERED', 'CHARGE_APPROVAL_NEEDED'];
   const agency = eventsForSide('AGENCY');
   ok('nothing internal is an agency kind (QA, staffing, internal notes, reassignments, escalations, charges)', !internal.some((e) => agency.includes(e)), agency.join());
-  ok('agency kinds: confirmations, updates, needs attention, completions, documents, messages, authorisations, credits, access',
-    agency.slice().sort().join() === ['REQUEST_CONFIRMED', 'REQUEST_UPDATED', 'NEEDS_ATTENTION', 'REQUEST_COMPLETED', 'DOCUMENT_SHARED', 'MESSAGE_RECEIVED', 'OVERAGE_AUTH_REQUESTED', 'CREDITS_EXPIRING', 'ACCESS_CHANGED'].sort().join(), agency.join());
+  ok('agency kinds: confirmations, updates, needs attention, completions, documents, messages, authorisations, credits, access, renewals started (Module 63)',
+    agency.slice().sort().join() === ['REQUEST_CONFIRMED', 'REQUEST_UPDATED', 'NEEDS_ATTENTION', 'REQUEST_COMPLETED', 'DOCUMENT_SHARED', 'MESSAGE_RECEIVED', 'OVERAGE_AUTH_REQUESTED', 'CREDITS_EXPIRING', 'ACCESS_CHANGED', 'RENEWAL_STARTED'].sort().join(), agency.join());
   const staff = eventsForSide('STAFF');
   ok('staff kinds: the internal ones, messages and access; none of the agency\'s own', internal.every((e) => staff.includes(e)) && staff.includes('MESSAGE_RECEIVED') && staff.includes('ACCESS_CHANGED')
     && !staff.some((e) => ['REQUEST_CONFIRMED', 'REQUEST_UPDATED', 'NEEDS_ATTENTION', 'REQUEST_COMPLETED', 'DOCUMENT_SHARED', 'OVERAGE_AUTH_REQUESTED', 'CREDITS_EXPIRING'].includes(e)));
