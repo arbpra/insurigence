@@ -1,0 +1,2 @@
+# Sample AMS export files are kept byte for byte (CRLF, as exports are), so the test agency suite can compare them with the code that writes them.
+samples/desk/* -text
