@@ -3394,7 +3394,7 @@ Module 1–44 suites re-run: all 43 earlier Desk suites passed (3,688 checks; 3,
 | 45 | Demo seed data, end-to-end walkthrough of all four views, bug fixes | 2.5 | | ✅ Done |
 | 46 | Client handover report | 2.0 | | ✅ Done |
 
-### Phase 7 — Client Feedback Before Launch (95.5 h, proposed 24 November 2026, revised the same day)
+### Phase 7 — Client Feedback Before Launch (95.5 h, proposed 24 November 2026, revised the same day; ✅ complete 11 December 2026)
 
 From the client's feedback and answers of 24 November 2026 (Section 11). One part of the design changes: access checks move from fixed roles to configurable positions and permissions (Modules 47–49). Who may see which agency's data does not change: it stays agency authorisation × pod × individual grants. Everything else extends the existing models. The first estimate was 55 h; the answers (configurable positions, reporting lines, the approval workflow, agency authorisation, the credit ledger, notifications for agency users and dashboards) add 40.5 h.
 
@@ -3437,10 +3437,10 @@ From the client's feedback and answers of 24 November 2026 (Section 11). One par
 | 5 — Subtasks, Service Levels & Oversight | 38–43 | 17.0 | 11.0 |
 | 6 — Hardening & Acceptance | 44–46 | 7.5 | 7.5 |
 | **Total, original plan** | **46 modules** | **125.5 h** | **92.5 h** |
-| 7 — Client feedback before launch (proposed) | 47–68 | 95.5 | – |
+| 7 — Client feedback before launch | 47–68 | 95.5 | – |
 | **Total with Phase 7** | **68 modules** | **221.0 h** | |
 
-**Progress:** All 46 modules of the original plan complete (125.5 h). Handover report: `THE_DESK_HANDOVER.md`. Phase 7 (Modules 47–68, 95.5 h) proposed on 24 November 2026 and revised after the client's answers; waiting for the client's go-ahead.
+**Progress:** All 46 modules of the original plan complete (125.5 h). Handover report: `THE_DESK_HANDOVER.md`. Phase 7 (Modules 47–68, 95.5 h), proposed on 24 November 2026 and revised after the client's answers, is also complete (11 December 2026): **all 68 modules done, 221.0 h**. What remains before real agencies go live is in the handover report, Sections 4 and 5.
 
 The client's answers added **33 hours** (see Section 9), approximately:
 
