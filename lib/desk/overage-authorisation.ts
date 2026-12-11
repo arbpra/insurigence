@@ -31,7 +31,7 @@ import { can, canManageAgencyAccess, DeskAccessError, isObjectId, scopeAgencyIds
 import { recordAudit } from './audit';
 import { allowanceUsed } from './billing-capture';
 import { billingPeriodOf, resolveAllowance } from './billing';
-import { addBusinessDays, loadBusinessCalendar, type BusinessCalendar } from './business-time';
+import { addBusinessDays, loadBusinessCalendar, loadCalendarBook, type BusinessCalendar } from './business-time';
 import { classNow, priceOverage } from './charges';
 import { creditTerms, creditTotals, creditsNeeded, isCreditWork, syncCredits } from './credits';
 import { notifyAuthorisationUnanswered } from './notifications';
@@ -327,7 +327,6 @@ export async function updateOverageSettings(db: Db, scope: DeskScope, agencyId: 
  */
 export async function chaseUnansweredAuthorisations(db: Db, opts: { now?: Date; agencyIds?: string[] } = {}): Promise<{ chased: number; emails: number }> {
   const now = opts.now ?? new Date();
-  const calendar = await loadBusinessCalendar(db);
   const waiting = await db.task.findMany({
     where: {
       overageAuth: 'PENDING', status: 'WAITING_ON_AGENCY', overageAuthChasedAt: null,
@@ -337,8 +336,10 @@ export async function chaseUnansweredAuthorisations(db: Db, opts: { now?: Date; 
   });
   let chased = 0;
   let emails = 0;
+  // Module 64: business days on each request's agency calendar.
+  const book = await loadCalendarBook(db, waiting.map((t) => t.agencyId));
   for (const task of waiting) {
-    if (!task.overageAuthRequestedAt || addBusinessDays(task.overageAuthRequestedAt, AUTH_CHASE_DAYS, calendar) > now) continue;
+    if (!task.overageAuthRequestedAt || addBusinessDays(task.overageAuthRequestedAt, AUTH_CHASE_DAYS, book.forAgency(task.agencyId)) > now) continue;
     // Claimed once: another run that got here first wins.
     const { count } = await db.task.updateMany({ where: { id: task.id, overageAuth: 'PENDING', overageAuthChasedAt: null }, data: { overageAuthChasedAt: now } });
     if (count !== 1) continue;

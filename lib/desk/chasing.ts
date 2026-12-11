@@ -15,7 +15,7 @@
  * was set still gets follow-ups.
  */
 import type { Prisma, PrismaClient, Task, TaskStatus } from '@prisma/client';
-import { addBusinessDays, businessMinutesBetween, loadBusinessCalendar, workdayMinutes, type BusinessCalendar } from './business-time';
+import { addBusinessDays, businessMinutesBetween, loadCalendarBook, workdayMinutes, type BusinessCalendar } from './business-time';
 import { notificationsOff, notifyFollowUpDue } from './notifications';
 import { pickServiceLevelTarget } from './service-levels';
 
@@ -62,15 +62,17 @@ export async function runFollowUpReminders(db: PrismaClient, opts: { now?: Date;
   const result: FollowUpRunResult = { due: 0, reminded: 0, failed: 0 };
   if (notificationsOff()) return result;
   const now = opts.now ?? new Date();
-  const cal = await loadBusinessCalendar(db);
   const tasks = await db.task.findMany({
     where: { status: { in: [...CHASING_STATUSES] }, followUpDueAt: { lte: now, not: null }, ...(opts.agencyIds ? { agencyId: { in: opts.agencyIds } } : {}) },
     orderBy: { followUpDueAt: 'asc' },
     take: FOLLOW_UP_BATCH_MAX,
   });
   result.due = tasks.length;
+  // Module 64: each request on its agency's calendar.
+  const book = await loadCalendarBook(db, tasks.map((t) => t.agencyId));
   for (const task of tasks) {
     try {
+      const cal = book.forAgency(task.agencyId);
       const every = (await followUpInterval(db, task)) ?? null;
       // The target no longer asks for follow-ups: stop, without a reminder.
       const next = every ? addBusinessDays(now, every, cal) : null;

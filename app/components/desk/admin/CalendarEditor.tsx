@@ -1,9 +1,12 @@
 'use client';
 
+import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import type { listAgencyCalendars } from '@/lib/desk/agency-calendar-admin';
 import type { getCalendarSetup } from '@/lib/desk/calendar-admin';
 
 type Setup = Awaited<ReturnType<typeof getCalendarSetup>>;
+type AgencyList = Awaited<ReturnType<typeof listAgencyCalendars>>;
 
 const INPUT = 'w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white';
 const LABEL = 'block text-sm font-medium text-slate-700 mb-1';
@@ -30,6 +33,8 @@ export function CalendarEditor() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
+  const [agencies, setAgencies] = useState<AgencyList | null>(null);
+  const [showAll, setShowAll] = useState(false);
 
   const apply = useCallback((s: Setup) => {
     setSetup(s);
@@ -38,6 +43,7 @@ export function CalendarEditor() {
 
   const reload = useCallback(async () => apply(await api<Setup>('/api/desk/admin/calendar')), [apply]);
   useEffect(() => { reload().catch((err) => setError(err.message)); }, [reload]);
+  useEffect(() => { api<AgencyList>('/api/desk/admin/calendar/agencies').then(setAgencies).catch((err) => setError(err.message)); }, []);
 
   const zones = useMemo(() => {
     const list = Intl.supportedValuesOf('timeZone');
@@ -170,6 +176,45 @@ export function CalendarEditor() {
             </ul>
           </div>
         ))}
+      </section>
+
+      <section className={CARD} data-testid="agency-calendars">
+        <h2 className="text-base font-semibold text-slate-800 mb-1">Agency calendars</h2>
+        <p className="text-xs text-slate-500 mb-4">
+          An agency can have its own hours and time zone, skip the Desk holidays, or add its own days off. Its requests then run on that calendar. The others use the one above.
+        </p>
+        {!agencies ? <p className="text-sm text-slate-500">Loading…</p> : (() => {
+          const different = agencies.agencies.filter((a) => a.own || !a.deskHolidays || a.ownHolidays > 0);
+          const rows = showAll ? agencies.agencies : different;
+          return (
+            <>
+              {!different.length && !showAll && <p className="text-sm text-slate-500 mb-3" data-testid="agency-calendars-none">Every agency uses the Desk calendar.</p>}
+              {rows.length > 0 && (
+                <ul className="divide-y divide-slate-100 mb-3">
+                  {rows.map((a) => (
+                    <li key={a.id} className="py-2 flex items-center justify-between gap-3 text-sm" data-testid="agency-calendar-row">
+                      <span className="text-slate-700">
+                        <span className="font-medium">{a.name}</span>
+                        {!a.deskEnabled && <span className="text-xs text-slate-500"> (Desk off)</span>}
+                        <span className="block text-xs text-slate-500">
+                          {a.own ? a.hours : 'Desk hours'}
+                          {' · '}{a.deskHolidays ? 'Desk holidays' : 'Not the Desk holidays'}
+                          {a.ownHolidays > 0 && ` · ${a.ownHolidays} own ${a.ownHolidays === 1 ? 'day' : 'days'} off`}
+                        </span>
+                      </span>
+                      <Link href={`/super-admin/desk/calendar/agencies/${a.id}`} className={ACTION} data-testid="agency-calendar-edit">{a.own || !a.deskHolidays || a.ownHolidays ? 'Change' : 'Set up'}</Link>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {agencies.agencies.length > different.length && (
+                <button type="button" className={ACTION} onClick={() => setShowAll(!showAll)} data-testid="agency-calendars-all">
+                  {showAll ? 'Show only agencies with their own calendar' : `Set up an agency (${agencies.agencies.length - different.length} on the Desk calendar)`}
+                </button>
+              )}
+            </>
+          );
+        })()}
       </section>
     </div>
   );

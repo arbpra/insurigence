@@ -295,8 +295,62 @@ export function dueState(now: Date, dueAt: Date, cal: BusinessCalendar, soonMinu
 
 // ── Loading ──
 
-/** The Desk calendar and holidays from the database, or the defaults if not set up. */
-export async function loadBusinessCalendar(db: Pick<PrismaClient, 'deskCalendar' | 'deskHoliday'>): Promise<BusinessCalendar> {
+type CalendarDb = Pick<PrismaClient, 'deskCalendar' | 'deskHoliday' | 'agencyCalendar' | 'agencyHoliday'>;
+
+/** Module 64: an agency's own settings, as stored. Hours null = the Desk's. */
+export interface AgencyCalendarSettings {
+  timeZone: string | null;
+  workDays: number[];
+  dayStartMinute: number | null;
+  dayEndMinute: number | null;
+  useDeskHolidays: boolean;
+}
+
+/** Whether stored settings carry their own hours (all four set and usable). */
+export function hasOwnHours(s: Pick<AgencyCalendarSettings, 'timeZone' | 'workDays' | 'dayStartMinute' | 'dayEndMinute'> | null | undefined): boolean {
+  return !!s && !!s.timeZone && s.workDays.length > 0 && s.dayStartMinute != null && s.dayEndMinute != null && s.dayEndMinute > s.dayStartMinute;
+}
+
+/**
+ * Module 64: the calendar an agency's requests run on. Its own hours, or the
+ * Desk's; the Desk holidays unless it opted out; and its own days off.
+ */
+export function agencyCalendar(desk: BusinessCalendar, settings: AgencyCalendarSettings | null, ownHolidays: string[]): BusinessCalendar {
+  if (!settings && !ownHolidays.length) return desk;
+  const own = hasOwnHours(settings);
+  const holidays = new Set([...(settings?.useDeskHolidays === false ? [] : desk.holidays), ...ownHolidays]);
+  return {
+    timeZone: own ? settings!.timeZone! : desk.timeZone,
+    workDays: own ? [...settings!.workDays] : [...desk.workDays],
+    dayStartMinute: own ? settings!.dayStartMinute! : desk.dayStartMinute,
+    dayEndMinute: own ? settings!.dayEndMinute! : desk.dayEndMinute,
+    holidays: [...holidays].sort(),
+  };
+}
+
+const DAY_NAMES = ['', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const clock = (m: number) => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`;
+
+/** "Mon–Fri" or "Mon, Wed, Fri": runs of three or more days are joined. */
+function dayList(days: number[]): string {
+  const sorted = [...new Set(days)].sort((a, b) => a - b);
+  const parts: string[] = [];
+  for (let i = 0; i < sorted.length; ) {
+    let j = i;
+    while (j + 1 < sorted.length && sorted[j + 1] === sorted[j] + 1) j += 1;
+    if (j - i >= 2) parts.push(`${DAY_NAMES[sorted[i]]}–${DAY_NAMES[sorted[j]]}`);
+    else for (let k = i; k <= j; k += 1) parts.push(DAY_NAMES[sorted[k]]);
+    i = j + 1;
+  }
+  return parts.join(', ');
+}
+
+/** "Mon–Fri 9:00–17:00, Europe London". */
+export function describeHours(cal: Pick<BusinessCalendar, 'timeZone' | 'workDays' | 'dayStartMinute' | 'dayEndMinute'>): string {
+  return `${dayList(cal.workDays)} ${clock(cal.dayStartMinute)}–${clock(cal.dayEndMinute)}, ${cal.timeZone.replace(/_/g, ' ')}`;
+}
+
+async function loadDeskCalendar(db: Pick<PrismaClient, 'deskCalendar' | 'deskHoliday'>): Promise<BusinessCalendar> {
   const [row, holidays] = await Promise.all([
     db.deskCalendar.findUnique({ where: { id: DEFAULT_CALENDAR.id } }),
     db.deskHoliday.findMany({ select: { date: true } }),
@@ -308,5 +362,55 @@ export async function loadBusinessCalendar(db: Pick<PrismaClient, 'deskCalendar'
     dayStartMinute: base.dayStartMinute,
     dayEndMinute: base.dayEndMinute,
     holidays: holidays.map((h) => h.date),
+  };
+}
+
+/**
+ * The Desk calendar and holidays from the database, or the defaults if not
+ * set up. With an agency (Module 64): the calendar that agency's requests run
+ * on. Billing months always use the Desk's time zone, so callers working out
+ * a billing period load it without an agency.
+ */
+export async function loadBusinessCalendar(db: CalendarDb, agencyId?: string | null): Promise<BusinessCalendar> {
+  if (!agencyId) return loadDeskCalendar(db);
+  return (await loadCalendarBook(db, [agencyId])).forAgency(agencyId);
+}
+
+/** Calendars for many agencies at once, for checks that run over many requests. */
+export interface CalendarBook {
+  desk: BusinessCalendar;
+  forAgency(agencyId: string | null | undefined): BusinessCalendar;
+  /** The Desk calendar and every agency calendar loaded. */
+  all(): BusinessCalendar[];
+}
+
+/**
+ * The Desk calendar and the agency calendars: those of `agencyIds`, or every
+ * agency with settings or days off when none are given.
+ */
+export async function loadCalendarBook(db: CalendarDb, agencyIds?: string[]): Promise<CalendarBook> {
+  const only = agencyIds ? { agencyId: { in: [...new Set(agencyIds)] } } : {};
+  const [desk, rows, days] = await Promise.all([
+    loadDeskCalendar(db),
+    agencyIds && !agencyIds.length ? [] : db.agencyCalendar.findMany({ where: only }),
+    agencyIds && !agencyIds.length ? [] : db.agencyHoliday.findMany({ where: only, select: { agencyId: true, date: true } }),
+  ]);
+  const settings = new Map(rows.map((r) => [r.agencyId, r]));
+  const own = new Map<string, string[]>();
+  for (const d of days) (own.get(d.agencyId) ?? own.set(d.agencyId, []).get(d.agencyId)!).push(d.date);
+  const built = new Map<string, BusinessCalendar>();
+  const forAgency = (agencyId: string | null | undefined): BusinessCalendar => {
+    if (!agencyId) return desk;
+    let cal = built.get(agencyId);
+    if (!cal) {
+      cal = agencyCalendar(desk, settings.get(agencyId) ?? null, own.get(agencyId) ?? []);
+      built.set(agencyId, cal);
+    }
+    return cal;
+  };
+  return {
+    desk,
+    forAgency,
+    all: () => [desk, ...new Set([...settings.keys(), ...own.keys()])].map((x) => (typeof x === 'string' ? forAgency(x) : x)),
   };
 }

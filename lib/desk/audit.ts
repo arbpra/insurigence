@@ -26,7 +26,7 @@ export const AUDIT_ACTIONS = [
   'pod.created', 'pod.updated', 'pod.member_added', 'pod.member_removed', 'pod.access_changed', 'pod.lead_changed',
   'position.created', 'position.updated', 'position.holder_added', 'position.holder_removed',
   'routing.changed', 'service_level.changed', 'follow_up_rule.changed',
-  'calendar.changed', 'holiday.added', 'holiday.removed',
+  'calendar.changed', 'holiday.added', 'holiday.removed', 'agency_calendar.changed', 'agency_holiday.added', 'agency_holiday.removed',
   'plan.created', 'plan.changed',
   'price.created', 'price.changed',
   'credits.adjusted',

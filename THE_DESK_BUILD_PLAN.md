@@ -3140,6 +3140,39 @@ Module 1–44 suites re-run: all 43 earlier Desk suites passed (3,688 checks; 3,
 - **Fault check:** 30 deliberate faults across the windows, the run, the claims, the system-made tasks, the notification, the switch and the history; **29 caught**. The one missed (dropping the check for a claim before claiming) changes nothing: the claim itself, and the check for a renewal already filed, still stop it. One was first caught only indirectly (preparation under a cancelled renewal, which the test's window didn't reach); the test now puts a cancelled renewal inside the window.
 - Full regression: **63 suites, 5,229 checks, all passing**, `tsc` clean, on the local test database.
 
+**Module 64 — Business calendar per agency (✅ complete, 11 Dec 2026)**
+
+**Built:**
+
+- **An agency can have its own business calendar**, set on a new page under **Desk Admin → Business calendar** (an "Agency calendars" list, then one page per agency):
+  - **its own hours**: time zone, working days, opening and closing times; or the Desk's;
+  - **whether the Desk holidays apply** (US federal holidays); untick for an agency that works on those days;
+  - **its own days off**, which always apply, whatever the other two settings.
+- **Its requests run on that calendar**: due dates when filed or reclassified, the clock stopping and restarting around waits, escalation alerts (the check now looks as far ahead as the furthest calendar needs), follow-ups while waiting on the carrier or insured, the reminder to chase an unanswered overage authorisation, and the Turnaround page and dashboards (each request measured on its agency's calendar).
+- **Billing months stay on the Desk's time zone**, so every agency's month, allowance and credits turn over together. Usage and the audit log's dates are unchanged.
+- The agency's Desk setup page shows the calendar it runs on, with a link to change it for those who may. The Business calendar page lists the agencies that differ from the Desk calendar, and can set one up for any other.
+- The page shows worked examples (when a 4-hour and a 1-day target would fall due) and warns when an agency that skips the Desk holidays has no days off listed for the coming 90 days.
+
+**Design decisions and their consequences:**
+
+- **Set by Desk operations only** (whoever may change the Desk calendar: the COO, the Director of Virtual Operations, the Super Admin). Agencies, Account Managers and VAs can't change it. Every change is audited (from and to), as are days off added and removed.
+- **Open requests keep their due dates**, as with the Desk calendar: a change applies from the next calculation (a new request, a reclassification, the end of a wait).
+- **Days shown on reports use the Desk's working day.** Minutes are measured on each agency's calendar; turning them into days uses the Desk's 8-hour day, so figures for different agencies can be added up.
+- An agency with no settings runs on the Desk calendar exactly as before.
+
+**Not done or limited:**
+
+- One set of hours per agency: no different hours on different days, and no lunch breaks.
+- The screens were not seen in a browser.
+
+**Verified:**
+
+- `tsc --noEmit` exit 0. **Database change:** two new collections (an agency's settings, unique per agency; its days off, unique per agency and date). `db:push` adds them; the seed has nothing new. **Nothing changes for any agency until its calendar is set.**
+- **79 tests passed** (`script/verify-desk-agency-calendar.ts`): the rules (no settings is the Desk calendar; own hours; the Desk holidays kept by default, or left out; both lists of days off; incomplete hours ignored); hours in words; who may set it (refused to an Account Manager, a VA and the agency's admin); not found; saving (refused with a bad zone, closing before opening, no or impossible days, the two choices left unsaid; read back; warned with no days off; audited from and to; nothing logged without a change; a stale page refused); back to the Desk's hours; days off (refused without a date, name or with a long name; trimmed; once per date; another agency's not removable through this one; audited); loading many at once; the list and the setup line; and, with a test agency working weekends only in Tokyo: **a new request's due date, a week's wait, an escalation and a due-soon alert days ahead, a follow-up and its count of days waited, and turnaround**, each on the agency's calendar where the Desk's would give a different answer; the wiring (billing months on the Desk's time zone); the screens. The Desk calendar and holidays are compared before and after: unchanged.
+- **The permission suite** finds the 3 new routes (87).
+- **Fault check:** 35 deliberate faults across the rules, the loading, the settings, the days off, the list and every use; **34 caught**. The one missed (finding another agency's day off by its id alone) changes nothing: the removal itself is limited to the agency, so it is still refused.
+- Full regression: **64 suites, 5,308 checks, all passing**, `tsc` clean, on the local test database.
+
 ### Phase 3 — Task System Core (17 h)
 
 | # | Module | Hours | Change | Status |
@@ -3202,7 +3235,7 @@ From the client's feedback and answers of 24 November 2026 (Section 11). One par
 | 61 | Notifications for Desk staff and agency users: in-app list with unread count, role-specific events, financial notices only to authorised agency users, nothing internal shown to agencies; email / in-app preferences with mandatory notices for critical deadlines, security events and approvals | 7.0 | 🆕 Alerts | ✅ Done |
 | 62 | Targets: the client's 17 internal targets entered; recurring loss-run follow-up every 3 business days; total elapsed time and the policy expiration shown beside waiting statuses | 3.5 | ✏️ D5 | ✅ Done |
 | 63 | Automatic renewal work from policy expirations: outreach 120 days before, remarketing preparation 45–60 days before | 4.0 | 🆕 D5 | ✅ Done |
-| 64 | Business calendar per agency: hours, time zone and holidays, used by targets, alerts and turnaround | 3.0 | ✏️ D2 | ⬜ To do |
+| 64 | Business calendar per agency: hours, time zone and holidays, used by targets, alerts and turnaround | 3.0 | ✏️ D2 | ✅ Done |
 | 65 | Retention settings: unfinished imports expire after 30 days; removed documents recoverable for 30 days, then purged | 3.0 | 🆕 Retention | ⬜ To do |
 | 66 | Long-term retention: completed task history, audit log and import history kept 7 years (configurable); legal holds and exceptions per agency or request | 2.5 | 🆕 Retention | ⬜ To do |
 | 67 | Test agency with fictional insureds, policies and an AMS import file | 1.5 | 🆕 | ⬜ To do |

@@ -27,7 +27,7 @@
 import type { Prisma, PrismaClient, TaskStatus } from '@prisma/client';
 import { can, DeskAccessError, ledPodFigures, podLeadScope, taskWhere, type DeskScope, type GuardContext } from './access';
 import { recordAudit } from './audit';
-import { loadBusinessCalendar, workdayMinutes, type BusinessCalendar } from './business-time';
+import { loadBusinessCalendar, loadCalendarBook, workdayMinutes } from './business-time';
 import { CLOSED_STATUSES, TOP_LEVEL } from './task-filters';
 import { measureTurnaround, turnaroundStats, TURNAROUND_DEFAULT_PERIOD, TURNAROUND_PERIODS, type Measured, type TurnaroundPeriod, type TurnaroundStats } from './turnaround';
 import { usageReport, type CategoryUsage } from './usage';
@@ -93,8 +93,8 @@ export async function getDashboards(db: Db, scope: DeskScope, opts: { days?: Tur
   const from = new Date(now.getTime() - days * 86_400_000);
   const cal = await loadBusinessCalendar(db);
   const [v, a] = await Promise.all([
-    virtual ? virtualDashboard(db, virtual, now, from, cal) : null,
-    agency ? agencyDashboard(db, agency, now, from, cal) : null,
+    virtual ? virtualDashboard(db, virtual, now, from) : null,
+    agency ? agencyDashboard(db, agency, now, from) : null,
   ]);
   return {
     period: { days, from: from.toISOString(), to: now.toISOString() },
@@ -110,14 +110,16 @@ const COMPLETED_SELECT = {
 } as const;
 
 /** Requests completed in the period, measured. */
-async function completedIn(db: Db, where: Prisma.TaskWhereInput, from: Date, now: Date, cal: BusinessCalendar) {
+async function completedIn(db: Db, where: Prisma.TaskWhereInput, from: Date, now: Date) {
   const rows = await db.task.findMany({
     where: { AND: [where, TOP_LEVEL, { agency: { is: { deskEnabled: true } } }, { status: 'COMPLETED', completedAt: { gte: from, lte: now } }] },
     select: COMPLETED_SELECT, orderBy: { completedAt: 'desc' }, take: DASHBOARD_MAX_ROWS + 1,
   });
   const truncated = rows.length > DASHBOARD_MAX_ROWS;
   if (truncated) rows.length = DASHBOARD_MAX_ROWS;
-  return { truncated, rows: rows.map((t) => ({ ...t, m: measureTurnaround({ ...t, completedAt: t.completedAt! }, cal) })) };
+  // Module 64: each request measured on its agency's calendar.
+  const book = await loadCalendarBook(db, rows.map((t) => t.agencyId));
+  return { truncated, rows: rows.map((t) => ({ ...t, m: measureTurnaround({ ...t, completedAt: t.completedAt! }, book.forAgency(t.agencyId)) })) };
 }
 
 /** QA decisions in the period on requests in reach: passed (completed from QA review) or sent back to work. */
@@ -149,12 +151,12 @@ function tallyQa(map: Map<string, Qa>, key: string, passed: boolean) {
 type OpenRow = { agencyId: string; podId: string | null; assigneeId: string | null; dueAt: Date | null; slaPausedAt: Date | null; escalated: boolean; status: TaskStatus };
 const OPEN_SELECT = { agencyId: true, podId: true, assigneeId: true, dueAt: true, slaPausedAt: true, escalated: true, status: true } as const;
 
-async function virtualDashboard(db: Db, reach: NonNullable<ReturnType<typeof virtualReach>>, now: Date, from: Date, cal: BusinessCalendar) {
+async function virtualDashboard(db: Db, reach: NonNullable<ReturnType<typeof virtualReach>>, now: Date, from: Date) {
   const { scope, pods: led } = reach;
   const inReach: Prisma.TaskWhereInput = { AND: [reach.where, ...(led ? [{ podId: { in: led } }] : [])] };
   const [open, completed, qa, pods, members] = await Promise.all([
     db.task.findMany({ where: { AND: [inReach, OPEN] }, select: OPEN_SELECT }) as Promise<OpenRow[]>,
-    completedIn(db, inReach, from, now, cal),
+    completedIn(db, inReach, from, now),
     qaDecisions(db, inReach, from, now),
     db.pod.findMany({ where: led ? { id: { in: led } } : {}, orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }], select: { id: true, name: true, isActive: true } }),
     db.podMember.findMany({
@@ -278,7 +280,7 @@ function allowanceSummary(u: UsageReport) {
   };
 }
 
-async function agencyDashboard(db: Db, reach: { scope: DeskScope; agencyIds: string[] | null }, now: Date, from: Date, cal: BusinessCalendar) {
+async function agencyDashboard(db: Db, reach: { scope: DeskScope; agencyIds: string[] | null }, now: Date, from: Date) {
   const { scope, agencyIds } = reach;
   const agencies = await db.agency.findMany({
     where: { deskEnabled: true, ...(agencyIds ? { id: { in: agencyIds } } : {}) },
@@ -289,7 +291,7 @@ async function agencyDashboard(db: Db, reach: { scope: DeskScope; agencyIds: str
   const inReach: Prisma.TaskWhereInput = { AND: [taskWhere(scope, { counts: true }), { agencyId: { in: ids } }] };
   const [open, completed, usage] = await Promise.all([
     db.task.findMany({ where: { AND: [inReach, OPEN] }, select: OPEN_SELECT }) as Promise<OpenRow[]>,
-    completedIn(db, inReach, from, now, cal),
+    completedIn(db, inReach, from, now),
     can(scope, 'usage.view') ? usageReport(db, scope, { now, agencyIds: ids }) : Promise.resolve(null),
   ]);
   // Module 53: requests flagged for reclassification, waiting on someone who may change it.

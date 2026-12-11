@@ -1996,6 +1996,32 @@ model DeskHoliday {
   createdAt DateTime @default(now())
 }
 
+/// Module 64: an agency's own business calendar, used for its requests'
+/// targets, alerts, follow-ups and turnaround. No row = the Desk calendar.
+/// Hours null = the Desk's time zone, working days and hours.
+model AgencyCalendar {
+  id              String   @id @default(auto()) @map("_id") @db.ObjectId
+  agencyId        String   @unique @db.ObjectId
+  timeZone        String?
+  workDays        Int[]
+  dayStartMinute  Int?
+  dayEndMinute    Int?
+  /// Whether the Desk holiday list applies to the agency too.
+  useDeskHolidays Boolean  @default(true)
+  updatedAt       DateTime @updatedAt
+}
+
+/// Module 64: an agency's own days off, on top of (or instead of) the Desk holidays.
+model AgencyHoliday {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  agencyId  String   @db.ObjectId
+  date      String
+  name      String
+  createdAt DateTime @default(now())
+
+  @@unique([agencyId, date])
+}
+
 // ─── The Desk: need-to-know & audit ─────────────────────────────────────────
 
 /// How sensitive a document is. Desk VAs see GENERAL and POLICY by default;

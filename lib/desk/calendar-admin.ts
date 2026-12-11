@@ -19,7 +19,7 @@ type Db = PrismaClient;
 const TX_OPTIONS = { timeout: 20_000, maxWait: 10_000 };
 const LAST_MINUTE_OF_DAY = 23 * 60 + 59;
 /** Warn when the holiday list runs out sooner than this. */
-const HOLIDAY_RUNWAY_DAYS = 90;
+export const HOLIDAY_RUNWAY_DAYS = 90;
 
 const bad = (message: string) => new DeskAccessError(400, message);
 const conflict = (message: string) => new DeskAccessError(409, message);
@@ -52,7 +52,7 @@ const formatIn = (at: Date, timeZone: string) =>
   new Intl.DateTimeFormat('en-US', { timeZone, weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(at);
 
 /** Worked examples, so an admin can see what the settings mean. */
-function examples(cal: BusinessCalendar, now: Date) {
+export function examples(cal: BusinessCalendar, now: Date) {
   return {
     now: formatIn(now, cal.timeZone),
     clockStarts: formatIn(nextBusinessMoment(now, cal), cal.timeZone),
@@ -93,7 +93,7 @@ export interface CalendarInput {
   dayEndMinute?: unknown;
 }
 
-function parseCalendar(input: CalendarInput) {
+export function parseCalendar(input: CalendarInput) {
   if (!isTimeZone(input.timeZone)) throw bad('Choose a valid time zone.');
   const { dayStartMinute, dayEndMinute, workDays } = input;
   const inDay = (m: unknown): m is number => typeof m === 'number' && Number.isInteger(m) && m >= 0 && m <= LAST_MINUTE_OF_DAY;
@@ -128,7 +128,7 @@ export async function saveCalendar(db: Db, scope: DeskScope, input: CalendarInpu
   return true;
 }
 
-function parseDate(value: unknown): string {
+export function parseDate(value: unknown): string {
   const m = typeof value === 'string' ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(value) : null;
   if (!m) throw bad('Enter the holiday date.');
   const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));

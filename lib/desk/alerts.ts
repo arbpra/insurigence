@@ -24,7 +24,7 @@
  */
 import { Prisma, type DeskEscalationStep, type EscalationLadder, type PrismaClient, type Task } from '@prisma/client';
 import { recordAudit } from './audit';
-import { addBusinessMinutes, loadBusinessCalendar } from './business-time';
+import { addBusinessMinutes, loadCalendarBook } from './business-time';
 import { ladderFor, loadLadders, longestLead, sentMinutes, stepsDue } from './escalation-ladder';
 import { alertKind, autoEscalationReason, type AlertKind } from './escalation-view';
 import { notificationsOff, sendLadderAlert } from './notifications';
@@ -144,10 +144,12 @@ export async function runAlertCheck(
   result.ran = true;
   let firstError: string | null = null;
   try {
-    const cal = await loadBusinessCalendar(db);
+    // Module 64: every agency calendar, so the horizon reaches as far as the furthest of them.
+    const book = await loadCalendarBook(db, opts.agencyIds);
     const ladders = await loadLadders(db);
-    // Anything due after this instant is further away than any ladder's first step.
-    const horizon = addBusinessMinutes(now, longestLead(ladders) + 1, cal);
+    // Anything due after this instant is further away than any ladder's first step, on any calendar.
+    const lead = longestLead(ladders) + 1;
+    const horizon = new Date(Math.max(...book.all().map((c) => addBusinessMinutes(now, lead, c).getTime())));
     const tasks = await db.task.findMany({
       where: {
         status: { notIn: ['COMPLETED', 'CANCELLED', ...WAITING_STATUSES] },
@@ -167,7 +169,7 @@ export async function runAlertCheck(
         if (!task.dueAt) continue;
         const ladder = ladderFor(task, policy?.expirationDate, now);
         const steps = ladders[ladder];
-        const due = stepsDue(steps, sentMinutes(task), now, task.dueAt, cal);
+        const due = stepsDue(steps, sentMinutes(task), now, task.dueAt, book.forAgency(task.agencyId));
         if (!due.length) continue;
         const step = due[due.length - 1];
         const escalating = steps.find((s) => s.escalates) ?? null;

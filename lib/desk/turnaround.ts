@@ -22,7 +22,7 @@
  */
 import type { Prisma, PrismaClient, TaskType } from '@prisma/client';
 import { can, DeskAccessError, isObjectId, taskWhere, type DeskScope, type GuardContext } from './access';
-import { businessMinutesBetween, loadBusinessCalendar, workdayMinutes, type BusinessCalendar } from './business-time';
+import { businessMinutesBetween, loadCalendarBook, workdayMinutes, type BusinessCalendar } from './business-time';
 import { managersOnly } from './manager-dashboard';
 import { TASK_TYPE_LABELS } from './service-levels';
 import { TOP_LEVEL } from './task-filters';
@@ -139,8 +139,7 @@ export async function getTurnaround(
       ...(opts.agencyId ? [{ agencyId: opts.agencyId }] : []),
     ],
   };
-  const [cal, tasks] = await Promise.all([
-    loadBusinessCalendar(db),
+  const [tasks] = await Promise.all([
     db.task.findMany({
       where,
       select: {
@@ -153,12 +152,15 @@ export async function getTurnaround(
   ]);
   const truncated = tasks.length > TURNAROUND_MAX_TASKS;
   if (truncated) tasks.length = TURNAROUND_MAX_TASKS;
+  // Module 64: each request measured on its agency's calendar; days shown in the Desk's working day.
+  const book = await loadCalendarBook(db, tasks.map((t) => t.agencyId));
+  const cal = book.desk;
 
   const all: Measured[] = [];
   const groups = { pod: new Map<string, Measured[]>(), person: new Map<string, Measured[]>(), agency: new Map<string, Measured[]>(), type: new Map<string, Measured[]>() };
   const put = (map: Map<string, Measured[]>, key: string, m: Measured) => (map.get(key) ?? map.set(key, []).get(key)!).push(m);
   for (const t of tasks) {
-    const m = measureTurnaround({ ...t, completedAt: t.completedAt! }, cal);
+    const m = measureTurnaround({ ...t, completedAt: t.completedAt! }, book.forAgency(t.agencyId));
     all.push(m);
     put(groups.pod, t.podId ?? 'none', m);
     put(groups.person, t.assigneeId ?? 'none', m);

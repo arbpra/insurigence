@@ -19,6 +19,7 @@ import { PLAN_LIMITS } from './plan-view';
 import { AMS_SYSTEM_LABELS, looksLikeCredential } from './profile';
 import { authorisedManagers, isAuthorisedManager } from './supervision';
 import { BILLING_UNCLASSIFIED, CLOSED_STATUSES } from './task-filters';
+import { describeHours, hasOwnHours, loadBusinessCalendar } from './business-time';
 
 type Db = PrismaClient;
 
@@ -109,7 +110,7 @@ export async function getAgencySetup(db: Db, scope: DeskScope, agencyId: string)
   });
   if (!agency) throw new DeskAccessError(404, 'Not found');
 
-  const [managers, plans, openTasks, podsAuthorized, pendingBilling] = await Promise.all([
+  const [managers, plans, openTasks, podsAuthorized, pendingBilling, calendar, calendarRow, ownHolidays] = await Promise.all([
     // Whoever holds a position that manages agencies (Module 50), not a role.
     authorisedManagers(db),
     db.deskPlan.findMany({
@@ -120,6 +121,10 @@ export async function getAgencySetup(db: Db, scope: DeskScope, agencyId: string)
     db.task.count({ where: { agencyId, ...OPEN_TASK } }),
     db.agencyPodAccess.count({ where: { agencyId } }),
     db.task.count({ where: { AND: [BILLING_UNCLASSIFIED, { agencyId, status: 'COMPLETED', nonBillable: false }] } }),
+    // Module 64: the calendar its requests run on, shown here; set on the Business calendar page.
+    loadBusinessCalendar(db, agencyId),
+    db.agencyCalendar.findUnique({ where: { agencyId }, select: { timeZone: true, workDays: true, dayStartMinute: true, dayEndMinute: true, useDeskHolidays: true } }),
+    db.agencyHoliday.count({ where: { agencyId } }),
   ]);
 
   const person = (u: { id: string; firstName: string | null; lastName: string | null; email: string; isActive: boolean }) =>
@@ -145,6 +150,7 @@ export async function getAgencySetup(db: Db, scope: DeskScope, agencyId: string)
     credentialVaultRef: agency.credentialVaultRef,
     /** Module 63: renewal requests opened automatically from policy expirations. */
     autoRenewals: agency.deskAutoRenewals,
+    businessCalendar: { own: hasOwnHours(calendarRow), hours: describeHours(calendar), deskHolidays: calendarRow?.useDeskHolidays !== false, ownHolidays, canChange: can(scope, 'settings.operations') },
     plan: agency.deskPlan && {
       planId: agency.deskPlan.planId,
       startsOn: agency.deskPlan.startsOn.toISOString().slice(0, 10),

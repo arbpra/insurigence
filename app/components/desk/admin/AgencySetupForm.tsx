@@ -255,6 +255,19 @@ export function AgencySetupForm({ agencyId }: { agencyId: string }) {
             </span>
           </label>
         </div>
+        <div className="mt-4 text-sm text-slate-700" data-testid="desk-business-calendar">
+          <span className="font-medium">Business calendar: </span>
+          {setup.businessCalendar.own ? setup.businessCalendar.hours : `the Desk's (${setup.businessCalendar.hours})`}
+          {!setup.businessCalendar.deskHolidays && '; the Desk holidays don\u2019t apply'}
+          {setup.businessCalendar.ownHolidays > 0 && `; ${setup.businessCalendar.ownHolidays} own ${setup.businessCalendar.ownHolidays === 1 ? 'day' : 'days'} off`}
+          {setup.businessCalendar.canChange && (
+            <>
+              {' '}
+              <Link href={`/super-admin/desk/calendar/agencies/${setup.id}`} className="text-xs font-medium text-slate-600 hover:text-slate-900 underline" data-testid="desk-business-calendar-change">Change</Link>
+            </>
+          )}
+          <span className="block text-xs text-slate-500">The hours and days off this agency&apos;s targets, alerts and follow-ups run on.</span>
+        </div>
       </section>
 
       <section className="bg-white border border-slate-200 rounded-xl p-5 mb-5">

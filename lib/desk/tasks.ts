@@ -26,7 +26,7 @@ import { chargeFields, classNow, CLEARED_CHARGE_REVIEW, priceOverage } from './c
 import { AUTH_NOTE_MAX, AUTH_REQUEST_TEXT, loadOverageSettings, mayAuthorise, startGate, type Gate } from './overage-authorisation';
 import type { Charge } from './pricing';
 import {
-  addBusinessMinutes, businessMinutesBetween, computeDueAt, extendForPause, loadBusinessCalendar, type BusinessCalendar,
+  addBusinessMinutes, businessMinutesBetween, computeDueAt, extendForPause, loadBusinessCalendar, loadCalendarBook, type BusinessCalendar,
 } from './business-time';
 import { nextTaskReference } from './sequence';
 import { followUpChange } from './chasing';
@@ -202,7 +202,8 @@ async function prepareTask(db: Db, input: NewTask) {
     }),
     db.serviceLevelTarget.findMany({ where: { taskType: type, isActive: true } }),
     policyId ? db.policy.findUnique({ where: { id: policyId }, select: { expirationDate: true } }) : null,
-    loadBusinessCalendar(db),
+    // Module 64: the agency's own business calendar, if it has one.
+    loadBusinessCalendar(db, agencyId),
     followUp?.podId ? db.pod.findUnique({ where: { id: followUp.podId }, select: { isActive: true } }) : null,
   ]);
   const priority = (input.priority ?? parent?.priority ?? rule?.defaultPriority ?? 'NORMAL') as TaskPriority;
@@ -426,11 +427,14 @@ export async function changeTaskStatus(
   const reason = cleanText(opts.reason, 'Reason', 2_000, NEEDS_REASON.includes(toStatus) || from === 'COMPLETED' || from === 'CANCELLED');
 
   const now = new Date();
-  const calendar = await loadBusinessCalendar(db);
+  // Module 64: the clock runs on the agency's calendar; billing months on the Desk's time zone.
+  const book = await loadCalendarBook(db, [task.agencyId]);
+  const calendar = book.forAgency(task.agencyId);
+  const billingZone = book.desk.timeZone;
   // Module 57: before work begins, the agency's authorisation of an expected overage.
   let gate: Gate = { kind: 'GO' };
   if (toStatus === 'IN_PROGRESS' && !deciding && !task.startedAt && task.overageAuth !== 'AUTHORISED') {
-    gate = await startGate(db, task, now, calendar);
+    gate = await startGate(db, task, now, book.desk);
     if (gate.kind === 'HOLD') {
       if (pendingAuth) throw conflict('The agency has not authorised the overage yet.');
       return holdForAuthorisation(db, scope, task, gate, now, calendar, ctx);
@@ -459,9 +463,9 @@ export async function changeTaskStatus(
   if (toStatus === 'COMPLETED') {
     // Module 55: the classification that applied, and an overage priced from the list as it is now.
     const serviceClass = await classNow(db, task);
-    if (credit) creditPlan = await planCreditBilling(db, task, serviceClass, now, calendar.timeZone);
+    if (credit) creditPlan = await planCreditBilling(db, task, serviceClass, now, billingZone);
     else {
-      billing = await decideBilling(db, task, completionPeriod(now, calendar.timeZone));
+      billing = await decideBilling(db, task, completionPeriod(now, billingZone));
       if (billing.billingClass === 'OVERAGE') charge = await priceOverage(db, task, serviceClass);
       Object.assign(data, { billingClass: billing.billingClass, billingStatus: billing.billingStatus, billingPeriod: billing.billingPeriod, ...chargeFields(charge) });
     }
@@ -473,7 +477,7 @@ export async function changeTaskStatus(
     const terms = await creditTerms(db, task.agencyId);
     const need = creditsNeeded(task, await classNow(db, task));
     if (terms?.monthly !== null && terms && need.kind === 'CREDITS') {
-      await syncCredits(db, task.agencyId, now, calendar.timeZone);
+      await syncCredits(db, task.agencyId, now, billingZone);
       reserve = need.credits;
     }
   }
@@ -497,7 +501,7 @@ export async function changeTaskStatus(
   } else if (deciding) {
     Object.assign(data, {
       overageAuth: deciding, overageAuthAuto: false, overageAuthDecidedAt: now, overageAuthById: scope.userId,
-      overageAuthPeriod: deciding === 'AUTHORISED' ? billingPeriodOf(now, calendar.timeZone) : null,
+      overageAuthPeriod: deciding === 'AUTHORISED' ? billingPeriodOf(now, billingZone) : null,
     });
     metadata.authorisation = { status: deciding, pricing: task.overageEstimatePricing ?? null };
   } else if (pendingAuth) {
@@ -510,7 +514,7 @@ export async function changeTaskStatus(
     saved = await inTransaction(db, async (tx) => {
       // Module 56: the credits move with the status change, or not at all.
       if (creditPlan) {
-        const period = completionPeriod(now, calendar.timeZone);
+        const period = completionPeriod(now, billingZone);
         const settled = await settleCreditBilling(tx, task, creditPlan, period, now, scope.userId);
         Object.assign(data, settled.data);
         metadata.billing = { class: settled.data.billingClass, reason: settled.reason, period, ...(settled.charge ? { pricing: settled.charge.pricing } : {}) };
@@ -1079,7 +1083,7 @@ export async function reviewTask(db: Db, scope: DeskScope, taskId: string, input
     const [targets, policy, calendar] = await Promise.all([
       db.serviceLevelTarget.findMany({ where: { taskType: task.type, isActive: true } }),
       task.policyId ? db.policy.findUnique({ where: { id: task.policyId }, select: { expirationDate: true } }) : null,
-      loadBusinessCalendar(db),
+      loadBusinessCalendar(db, task.agencyId),
     ]);
     const target = pickServiceLevelTarget(targets, { type: task.type, complexity, priority, agencyId: task.agencyId });
     const applied = (task.slaTarget ?? null) as { targetId?: string; appliedAt?: string } | null;
@@ -1142,7 +1146,7 @@ export async function addTaskNote(
   const resumeTo: TaskStatus = task.assigneeId ? 'IN_PROGRESS' : 'NEW';
   const now = new Date();
   // Restarting the clock needs the calendar; only load it when resuming.
-  const clock = resume ? clockChange(task, resumeTo, now, await loadBusinessCalendar(db)) : null;
+  const clock = resume ? clockChange(task, resumeTo, now, await loadBusinessCalendar(db, task.agencyId)) : null;
   return inTransaction(db, async (tx) => {
     await tx.taskEvent.create({
       data: { taskId: task.id, agencyId: task.agencyId, actorId: scope.userId, kind: 'NOTE', visibility, body },
