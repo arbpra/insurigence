@@ -3311,6 +3311,50 @@ Module 1–44 suites re-run: all 43 earlier Desk suites passed (3,688 checks; 3,
 - **Fault check:** 24 deliberate faults; **23 caught**. The first pass missed two that are now tested: seeding a second time (it failed anyway, on the first email, but not with the message) and the CSR's whole-book access. The one left changes nothing: deleting a person already removes their covers.
 - Full regression: **67 suites, 5,583 checks, all passing**, `tsc` clean, on the local test database. The demo suite (83 checks) passes with the wider removal.
 
+**Module 68 — Pre-launch walkthrough of the client's scenarios (✅ complete, 11 Dec 2026)**
+
+**Built:**
+
+- **`script/verify-desk-walkthrough.ts`.** It loads the test agency (Module 67) on a temporary domain. It then walks twelve scenarios, signed in as each person in turn, through the same services the pages and routes call. At the end it removes everything. It refuses to run on any database but a local one; the user chose the local test database only.
+- **The scenarios:**
+  1. the team in place;
+  2. a certificate filed by a Producer and worked by the Service VA;
+  3. the COO setting the plan;
+  4. overage authorisation by the Owner / Admin and the CSR;
+  5. the charge chain from flag to approval, with each position's limit;
+  6. remarketing credits;
+  7. classification;
+  8. escalation and the alert check;
+  9. automatic renewals and remarketing preparation;
+  10. cover and reassignment;
+  11. a legal hold;
+  12. dashboards and the inbox.
+
+  Each scenario also checks that the wrong person is refused. The handover report (Section 3) has a table of what each scenario confirmed.
+- **Notices on, email stubbed:** in-app notices are recorded as on the live site. Email goes to a stub, and every address is on a `.invalid` domain.
+- **Handover report updated for go-live:** the walkthrough and its findings, a new question for the client, the deploy note, and the file index.
+
+**Findings (no code fault):**
+
+- **"Standard overage" was built as a listed price.** So within the agency's limits, a complex COI or endorsement ($15 / $30) goes ahead without asking. Only "from" and unpriced charges always wait. This is as documented in Module 57, and it is now a question for the client.
+- **Remarketing preparation opens only under a renewal request that names a policy.** A renewal filed without one gets no preparation. Agencies should pick the policy.
+- **Work five days late counts as "escalated" in the alert check's result, not "overdue"** (the ladder's escalating step). This is as designed; my first expectation was wrong.
+- **The Senior AM's $100 limit counts everyone's reductions for the agency that month,** as Module 58 describes.
+
+**Not done or limited:**
+
+- It runs through the services, not a browser. A person still needs to click through before go-live.
+- It hasn't been run on the live site, because the test agency isn't loaded there (the owner's decision).
+
+**Verified:**
+
+- `tsc --noEmit` exit 0. No code or database change outside the new suite.
+- **90 tests passed** (`script/verify-desk-walkthrough.ts`, on the local test database).
+- **Fault check:** 22 deliberate faults in the services the walkthrough covers: overage gate and authorisers, charge abilities and limits, credits, classification, escalation, assignment, renewals, legal holds, notifications and reassignment.
+  - **21 were caught on the first pass.** The miss was a weak test: "a listed charge can't be raised" sent no note, so it was refused for the missing note. It now gives a reason and checks the message.
+  - **22 of 22 are caught now.**
+- Full regression: **68 suites, 5,673 checks, all passing**, `tsc` clean, on the local test database. The three older non-Desk suites fail as before (acceptance, proposal, tracking).
+
 ### Phase 3 — Task System Core (17 h)
 
 | # | Module | Hours | Change | Status |
@@ -3377,7 +3421,7 @@ From the client's feedback and answers of 24 November 2026 (Section 11). One par
 | 65 | Retention settings: unfinished imports expire after 30 days; removed documents recoverable for 30 days, then purged | 3.0 | 🆕 Retention | ✅ Done |
 | 66 | Long-term retention: completed task history, audit log and import history kept 7 years (configurable); legal holds and exceptions per agency or request | 2.5 | 🆕 Retention | ✅ Done |
 | 67 | Test agency with fictional insureds, policies and an AMS import file | 1.5 | 🆕 | ✅ Done |
-| 68 | Pre-launch walkthrough of the client's scenarios, including positions, approvals and credits; fixes; handover report updated | 4.0 | 🆕 | ⬜ To do |
+| 68 | Pre-launch walkthrough of the client's scenarios, including positions, approvals and credits; fixes; handover report updated | 4.0 | 🆕 | ✅ Done |
 
 ---
 
