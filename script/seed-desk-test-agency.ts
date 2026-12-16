@@ -36,7 +36,7 @@ import { seedTestAgency, TEST_AGENCY_DOMAIN, testAgencyFiles } from '../lib/desk
   const remove = args.includes('--remove'), reset = args.includes('--reset');
   if (remove || reset) {
     const r = await removeDemo(prisma, TEST_AGENCY_DOMAIN);
-    console.log(`Test agency removed: ${r.agencies} agencies, ${r.users} people, ${r.tasks} requests.`);
+    console.log(`Test agency removed: ${r.agencies} agencies, ${r.users} people, ${r.tasks} requests, ${r.files} stored files deleted.`);
     if (remove) return;
   }
   const existing = await findDemo(prisma, TEST_AGENCY_DOMAIN);

@@ -19,6 +19,7 @@ import { findDemo, removeDemo } from '../lib/desk/demo';
 import { commitImport, getImportPreview } from '../lib/desk/import-commit';
 import { getImportMapping, saveImportMapping, setImportHeaderRow, stageImport } from '../lib/desk/imports';
 import { createTask } from '../lib/desk/tasks';
+import type { DocumentStore } from '../lib/desk/task-documents';
 import { getTaskDetail } from '../lib/desk/task-api';
 import { HAWKSOFT_ROWS, EPIC_ROWS, TEST_AGENCY_DOMAIN, TEST_AGENCY_NAME, TEST_BOOK, TEST_FILE_FACTS, seedTestAgency, testAgencyFiles } from '../lib/desk/test-agency';
 
@@ -169,9 +170,31 @@ const same = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every(
     await prisma.deskLegalHold.create({ data: { agencyId, taskId: null, reason: 'test', placedById: by('avery.coo').id, liftedAt: null } });
     await prisma.deskAgencyRetention.create({ data: { agencyId, auditLogYears: 3 } });
     await prisma.deskCoverage.create({ data: { absentUserId: by('theo.am').id, coverUserId: by('renee.sam').id, startsAt: new Date(), endsAt: new Date(Date.now() + DAY) } });
+    // Files in storage: one attached, one removed but kept for restoring, one already purged.
+    const doc = (key: string, extra: Json = {}) => prisma.taskDocument.create({
+      data: { taskId: req.id, agencyId, storageKey: key, fileName: 'f.pdf', fileSize: 10, contentType: 'application/pdf', sensitivity: 'GENERAL', ...extra },
+    });
+    await doc(`${TAG}/attached`);
+    await doc(`${TAG}/kept`, { deletedAt: new Date(), fileKept: true });
+    await doc(`${TAG}/purged`, { deletedAt: new Date(), fileKept: false, purgedAt: new Date() });
+    const removedKeys: string[] = [];
+    const store = (opts: { on?: boolean; fail?: boolean } = {}): DocumentStore => ({
+      configured: () => opts.on !== false,
+      put: async () => undefined,
+      link: async () => '',
+      remove: async (key) => { if (opts.fail && key.endsWith('kept')) throw new Error('store down'); removedKeys.push(key); },
+    });
+    const offMsg = await removeDemo(prisma, DOMAIN, store({ on: false })).then(() => '', (e: Error) => e.message);
+    ok('stored files and no storage here: refused, saying why, and nothing removed', offMsg.includes('2 stored files') && (await findDemo(prisma, DOMAIN)).users.length === 13, offMsg);
+    const failMsg = await removeDemo(prisma, DOMAIN, store({ fail: true })).then(() => '', (e: Error) => e.message);
+    ok('a file that can\'t be deleted: refused, nothing else removed', failMsg.includes('1 of 2') && (await findDemo(prisma, DOMAIN)).agencies.length === 1
+      && (await prisma.taskDocument.count({ where: { agencyId } })) === 3, failMsg);
+    removedKeys.length = 0;
     const podsBefore = await prisma.pod.count();
-    const removed = await removeDemo(prisma, DOMAIN);
+    const removed = await removeDemo(prisma, DOMAIN, store());
     ok('removed: the agency, 13 people, the request', removed.agencies === 1 && removed.users === 13 && removed.tasks === 1, removed);
+    ok('…and its files deleted from storage first: the attached and the kept one, not the one already purged', removed.files === 2
+      && removedKeys.sort().join() === [`${TAG}/attached`, `${TAG}/kept`].join(), removedKeys);
     const left = await Promise.all([
       prisma.insuredAccount.count({ where: { agencyId } }), prisma.policy.count({ where: { agencyId } }), prisma.importBatch.count({ where: { agencyId } }),
       prisma.accountClassification.count({ where: { agencyId } }), prisma.agencyOverageSettings.count({ where: { agencyId } }), prisma.agencyPodAccess.count({ where: { agencyId } }),

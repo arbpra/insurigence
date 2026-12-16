@@ -21,7 +21,7 @@ import { DEMO_DOMAIN, demoPassword, findDemo, removeDemo, seedDemo } from '../li
   const remove = args.includes('--remove'), reset = args.includes('--reset');
   if (remove || reset) {
     const r = await removeDemo(prisma);
-    console.log(`Demo removed: ${r.agencies} agencies, ${r.users} people, ${r.tasks} requests.`);
+    console.log(`Demo removed: ${r.agencies} agencies, ${r.users} people, ${r.tasks} requests, ${r.files} stored files deleted.`);
     if (remove) return;
   }
   const existing = await findDemo(prisma);

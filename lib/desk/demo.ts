@@ -26,6 +26,7 @@ import { insuredNameKey } from './insureds';
 import { literal } from './literal-match';
 import { sendMessage } from './messages';
 import { addTaskNote, assignTask, changeTaskStatus, createSubtask, createTask, escalateTask, restrictTask } from './tasks';
+import { r2DocumentStore, type DocumentStore } from './task-documents';
 
 type Db = PrismaClient;
 
@@ -44,7 +45,7 @@ export async function findDemo(db: Db, domain = DEMO_DOMAIN) {
 }
 
 /** Removes every record of the demo on this domain. Returns what was removed. */
-export async function removeDemo(db: Db, domain = DEMO_DOMAIN) {
+export async function removeDemo(db: Db, domain = DEMO_DOMAIN, store: DocumentStore = r2DocumentStore) {
   const found = await findDemo(db, domain);
   const agencyIds = found.agencies.map((a) => a.id);
   const userIds = found.users.map((u) => u.id);
@@ -53,6 +54,19 @@ export async function removeDemo(db: Db, domain = DEMO_DOMAIN) {
   // Nothing outside the demo may be touched: a demo agency holds only demo people.
   const outsiders = await db.user.count({ where: { agencyId, id: { notIn: userIds } } });
   if (outsiders) throw new Error(`A demo agency has ${outsiders} people who aren't part of the demo; nothing was removed.`);
+
+  // Files uploaded during testing go first, so none is left in storage with no record pointing to it.
+  // Still stored: attached, or removed but kept for restoring (Module 65). A file already purged is gone.
+  const stored = await db.taskDocument.findMany({
+    where: { agencyId, OR: [{ deletedAt: null }, { deletedAt: { isSet: false } }, { fileKept: true }] },
+    select: { storageKey: true },
+  });
+  if (stored.length && !store.configured()) {
+    throw new Error(`The demo has ${stored.length} stored files, but file storage isn't configured here, so they can't be deleted; nothing was removed.`);
+  }
+  let filesFailed = 0;
+  for (const { storageKey } of stored) await store.remove(storageKey).catch(() => { filesFailed += 1; });
+  if (filesFailed) throw new Error(`${filesFailed} of ${stored.length} stored files couldn't be deleted; nothing else was removed. Run it again.`);
 
   await db.deskNotification.deleteMany({ where: { OR: [{ agencyId }, { recipientId: byUser }] } });
   // Modules 61–66: in-app items and preferences, agency calendars, renewal
@@ -103,7 +117,7 @@ export async function removeDemo(db: Db, domain = DEMO_DOMAIN) {
   await db.passwordResetToken.deleteMany({ where: { userId: byUser } });
   const users = await db.user.deleteMany({ where: { id: byUser } });
   const agencies = await db.agency.deleteMany({ where: { id: agencyId } });
-  return { agencies: agencies.count, users: users.count, tasks: tasks.count };
+  return { agencies: agencies.count, users: users.count, tasks: tasks.count, files: stored.length };
 }
 
 export interface DemoLogin { view: string; who: string; email: string }
