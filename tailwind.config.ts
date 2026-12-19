@@ -1,3 +1,7 @@
+/**
+ * NOT READ BY THE BUILD. Tailwind picks tailwind.config.mjs first (it looks for
+ * .js, .cjs, .mjs, then .ts). Put design tokens in tailwind.config.mjs.
+ */
 import type { Config } from "tailwindcss";
 
 export default {
