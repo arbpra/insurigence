@@ -110,50 +110,54 @@ export function AppLayout({ children, userRole: propUserRole }: AppLayoutProps) 
     return pathname === href || pathname.startsWith(href);
   };
 
+  const visible = navigation.filter((item) => !item.adminOnly || userRole === 'ADMIN' || userRole === 'SUPER_ADMIN');
+  const current = visible.find((item) => isActive(item.href));
+  const itemClass = (active: boolean) =>
+    `group flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium ${active
+      ? 'bg-brand-navy text-white shadow-xs shadow-brand-navy/25'
+      : 'text-slate-600 hover:bg-slate-100/80 hover:text-slate-900'}`;
+  const iconClass = (active: boolean) => `[&_svg]:h-[1.125rem] [&_svg]:w-[1.125rem] ${active ? 'text-brand-mint' : 'text-slate-400 group-hover:text-slate-600'}`;
+
   return (
-    <div className="app-ui min-h-screen flex" style={{ backgroundColor: 'var(--brand-background)' }}>
+    <div className="app-ui min-h-[calc(100vh-4rem)] flex" style={{ backgroundColor: 'var(--brand-background)' }}>
       {sidebarOpen && (
-        <div 
-          className="fixed inset-0 bg-black/20 z-40 lg:hidden"
+        <div
+          className="fixed inset-0 z-40 bg-slate-900/30 backdrop-blur-[2px] lg:hidden animate-in fade-in-0 duration-200"
           onClick={() => setSidebarOpen(false)}
+          aria-hidden="true"
         />
       )}
 
-      <aside 
+      <aside
         className={`
-          fixed inset-y-0 left-0 z-50 w-64 bg-white border-r border-slate-200/80 
-          transform transition-transform duration-200 ease-in-out
-          lg:translate-x-0 lg:static lg:z-auto
+          fixed inset-y-0 left-0 z-50 w-72 bg-white border-r border-slate-200/80 shadow-pop lg:shadow-none
+          transform transition-transform duration-300 ease-out-soft
+          lg:w-60 lg:translate-x-0 lg:static lg:z-auto
           ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'}
         `}
         data-testid="app-sidebar"
       >
-        <div className="flex flex-col h-full">
-          <div className="p-4 border-b border-slate-100">
+        <div className="flex h-full flex-col lg:sticky lg:top-16 lg:h-[calc(100vh-4rem)]">
+          <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4 lg:hidden">
             <Link href="/dashboard" className="flex items-center gap-3" data-testid="logo-link">
-              <div 
-                className="w-10 h-10 rounded-xl flex items-center justify-center"
-                style={{ backgroundColor: 'var(--brand-primary)' }}
-              >
-                <svg className="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-navy text-white" aria-hidden="true">
+                <svg className="h-[1.125rem] w-[1.125rem]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
                 </svg>
-              </div>
-              <div>
-                <h1 className="text-lg font-bold mb-1" style={{ color: 'var(--brand-primary)' }}>
-                  Insurigence
-                </h1>
-                <p className="text-[11px] font-bold tracking-wide uppercase" style={{ color: 'var(--brand-text-muted)' }}>
-                  Placement Intelligence
-                </p>
-              </div>
+              </span>
+              <span className="leading-tight">
+                <span className="block text-[0.9375rem] font-semibold tracking-tight text-brand-navy">Insurigence</span>
+                <span className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-400">Placement Intelligence</span>
+              </span>
             </Link>
+            <button type="button" className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100" onClick={() => setSidebarOpen(false)} aria-label="Close menu">
+              <svg className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M6.28 5.22a.75.75 0 00-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 101.06 1.06L10 11.06l3.72 3.72a.75.75 0 101.06-1.06L11.06 10l3.72-3.72a.75.75 0 00-1.06-1.06L10 8.94 6.28 5.22z" /></svg>
+            </button>
           </div>
 
-          <nav className="flex-1 p-4 space-y-1 overflow-y-auto">
-            {navigation
-              .filter((item) => !item.adminOnly || userRole === 'ADMIN' || userRole === 'SUPER_ADMIN')
-              .map((item) => {
+          <nav className="flex-1 space-y-0.5 overflow-y-auto px-3 py-5" aria-label="Placement">
+            <p className="px-3 pb-2 text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-400" aria-hidden="true">Placement</p>
+            {visible.map((item) => {
               const active = isActive(item.href);
               return (
                 <Link
@@ -161,95 +165,62 @@ export function AppLayout({ children, userRole: propUserRole }: AppLayoutProps) 
                   href={item.href}
                   data-testid={item.testId}
                   onClick={() => setSidebarOpen(false)}
-                  className={`
-                    flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium
-                    transition-colors duration-150
-                    ${active 
-                      ? 'text-white' 
-                      : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
-                    }
-                  `}
-                  style={active ? { backgroundColor: 'var(--brand-primary)' } : undefined}
+                  aria-current={active ? 'page' : undefined}
+                  className={itemClass(active)}
                 >
-                  <span className={active ? 'text-white/90' : ''}>
-                    {item.icon}
-                  </span>
+                  <span className={iconClass(active)} aria-hidden="true">{item.icon}</span>
                   {item.name}
                 </Link>
               );
             })}
           </nav>
 
-          {deskEnabled && (
-            <div className="p-4 border-t border-slate-100">
-              <Link
-                href="/desk"
-                data-testid="nav-desk"
-                className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-slate-600 hover:bg-slate-50 hover:text-slate-900 transition-colors"
-              >
-                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M20 13V6a2 2 0 00-2-2H6a2 2 0 00-2 2v7m16 0v5a2 2 0 01-2 2H6a2 2 0 01-2-2v-5m16 0h-2.586a1 1 0 00-.707.293l-2.414 2.414a1 1 0 01-.707.293h-3.172a1 1 0 01-.707-.293l-2.414-2.414A1 1 0 006.586 13H4" />
-                </svg>
-                The Desk
-              </Link>
-            </div>
-          )}
-
-          {userRole === 'SUPER_ADMIN' && (
-            <div className="p-4 border-t border-slate-100">
-              <Link
-                href="/super-admin"
-                data-testid="nav-super-admin"
-                className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-slate-500 hover:bg-slate-50 hover:text-slate-700 transition-colors"
-              >
-                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
-                </svg>
-                Super Admin
-              </Link>
+          {(deskEnabled || userRole === 'SUPER_ADMIN') && (
+            <div className="space-y-0.5 border-t border-slate-100 px-3 py-3">
+              <p className="px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-400" aria-hidden="true">Switch to</p>
+              {deskEnabled && (
+                <Link href="/desk" data-testid="nav-desk" className={itemClass(false)}>
+                  <span className={iconClass(false)} aria-hidden="true">
+                    <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M20 13V6a2 2 0 00-2-2H6a2 2 0 00-2 2v7m16 0v5a2 2 0 01-2 2H6a2 2 0 01-2-2v-5m16 0h-2.586a1 1 0 00-.707.293l-2.414 2.414a1 1 0 01-.707.293h-3.172a1 1 0 01-.707-.293l-2.414-2.414A1 1 0 006.586 13H4" />
+                    </svg>
+                  </span>
+                  The Desk
+                </Link>
+              )}
+              {userRole === 'SUPER_ADMIN' && (
+                <Link href="/super-admin" data-testid="nav-super-admin" className={itemClass(false)}>
+                  <span className={iconClass(false)} aria-hidden="true">
+                    <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+                    </svg>
+                  </span>
+                  Super Admin
+                </Link>
+              )}
             </div>
           )}
         </div>
       </aside>
 
       <div className="flex-1 flex flex-col min-w-0">
-        {/* <header className="sticky top-0 z-30 bg-white border-b border-slate-200/80 px-4 lg:px-6">
-          <div className="flex items-center justify-between h-16">
-            <button
-              onClick={() => setSidebarOpen(true)}
-              className="lg:hidden p-2 -ml-2 rounded-lg hover:bg-slate-100 transition-colors"
-              data-testid="mobile-menu-button"
-            >
-              <svg className="w-6 h-6 text-slate-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
-              </svg>
-            </button>
+        <div className="flex items-center gap-3 border-b border-slate-200/80 bg-white/80 px-4 py-2.5 backdrop-blur lg:hidden">
+          <button
+            type="button"
+            onClick={() => setSidebarOpen(true)}
+            className="-ml-1 flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-100"
+            aria-label="Open the placement menu"
+            aria-expanded={sidebarOpen}
+            data-testid="mobile-menu-button"
+          >
+            <svg className="h-5 w-5 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
+            </svg>
+            {current?.name ?? 'Menu'}
+          </button>
+        </div>
 
-            <div className="hidden lg:block" />
-
-            <div className="flex items-center gap-3">
-              <button
-                className="p-2 rounded-lg hover:bg-slate-100 transition-colors relative"
-                data-testid="notifications-button"
-              >
-                <svg className="w-5 h-5 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
-                </svg>
-                <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-red-500 rounded-full" />
-              </button>
-
-              <div 
-                className="w-9 h-9 rounded-full flex items-center justify-center text-[#0D2137] text-sm font-semibold"
-                style={{ backgroundColor: 'var(--brand-accent)' }}
-                data-testid="user-avatar"
-              >
-                A
-              </div>
-            </div>
-          </div>
-        </header> */}
-
-        <main className="flex-1 p-4 lg:p-6 overflow-auto">
+        <main className="flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
           <div className="max-w-7xl mx-auto">
             {children}
           </div>

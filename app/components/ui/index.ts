@@ -14,3 +14,4 @@ export { TableFrame, THead, Th, Tr, Td, Pagination } from './Table';
 export { cn } from './cn';
 export { text, field, surface, table, layout, buttonClass, badgeClass, dotClass } from './styles';
 export type { ButtonVariant, ButtonSize, Tone } from './styles';
+export { UserMenu } from './UserMenu';

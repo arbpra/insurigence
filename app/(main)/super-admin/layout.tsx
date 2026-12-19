@@ -4,6 +4,7 @@ import { createContext, useContext, useState, useEffect, ReactNode } from 'react
 import { usePathname, useRouter } from 'next/navigation';
 import type { Role } from '@/lib/roles';
 import { landingPath, superAdminAreaAllowed } from '@/lib/desk/navigation';
+import { SuperAdminNav } from '@/components/admin/SuperAdminNav';
 
 interface User {
   id: string;
@@ -90,14 +91,14 @@ function AdminAuthProvider({ children }: { children: ReactNode }) {
 
 function LoadingScreen() {
   return (
-    <div className="min-h-screen bg-gray-50 flex items-center justify-center">
-      <div className="text-gray-500">Loading...</div>
+    <div className="min-h-[60vh] flex items-center justify-center" role="status" aria-label="Loading">
+      <div className="h-8 w-8 animate-spin rounded-full border-[3px] border-slate-200 border-t-brand-navy" />
     </div>
   );
 }
 
 function AuthGate({ children }: { children: ReactNode }) {
-  const { isAuthenticated, isLoading } = useAdminAuth();
+  const { isAuthenticated, isLoading, user } = useAdminAuth();
 
   if (isLoading) {
     return <LoadingScreen />;
@@ -107,7 +108,12 @@ function AuthGate({ children }: { children: ReactNode }) {
     return <LoadingScreen />;
   }
 
-  return <>{children}</>;
+  return (
+    <>
+      {user?.role === 'SUPER_ADMIN' && <SuperAdminNav />}
+      {children}
+    </>
+  );
 }
 
 export default function SuperAdminLayout({ children }: { children: ReactNode }) {

@@ -16,7 +16,7 @@ const PREVIEW = 8;
  * Module 61: the header's bell, with the unread count, and the latest
  * notifications in a drop-down. Opening one marks it read.
  */
-export function NotificationBell({ href }: { href: string }) {
+export function NotificationBell({ href, tone = 'light' }: { href: string; tone?: 'light' | 'dark' }) {
   const router = useRouter();
   const [unread, setUnread] = useState(0);
   const [open, setOpen] = useState(false);
@@ -89,28 +89,32 @@ export function NotificationBell({ href }: { href: string }) {
     <div className="relative" ref={box}>
       <button
         onClick={toggle}
-        className="relative p-2 text-slate-500 hover:text-slate-800"
+        className={`relative flex h-9 w-9 items-center justify-center rounded-full ${tone === 'dark' ? 'text-white/80 hover:bg-white/10 hover:text-white' : 'text-slate-500 hover:bg-slate-100 hover:text-slate-800'} ${open ? (tone === 'dark' ? 'bg-white/10 text-white' : 'bg-slate-100 text-slate-800') : ''}`}
         aria-label={unread ? `Notifications, ${unread} unread` : 'Notifications'}
         aria-expanded={open}
         data-testid="desk-bell"
       >
-        <Bell className="w-5 h-5" />
+        <Bell className="w-[1.125rem] h-[1.125rem]" />
         {unread > 0 && (
-          <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[10px] font-bold flex items-center justify-center" data-testid="desk-bell-count">
+          <span className={`absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[10px] font-bold flex items-center justify-center ring-2 ${tone === 'dark' ? 'ring-[#05314c]' : 'ring-white'}`} data-testid="desk-bell-count">
             {unread > 99 ? '99+' : unread}
           </span>
         )}
       </button>
       {open && (
-        <div className="absolute right-0 mt-2 w-80 sm:w-96 bg-white border border-slate-200 rounded-xl shadow-lg z-50" role="dialog" aria-label="Notifications">
+        <div className="absolute right-0 mt-2 w-[min(24rem,calc(100vw-2rem))] bg-white border border-slate-200/80 rounded-xl shadow-pop z-50 overflow-hidden animate-in fade-in-0 zoom-in-95 slide-in-from-top-1 duration-150" role="dialog" aria-label="Notifications">
           <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100">
             <p className="text-sm font-semibold text-slate-800">Notifications</p>
             {unread > 0 && <button onClick={markAll} className="text-xs text-slate-600 hover:text-slate-900 underline">Mark all as read</button>}
           </div>
           <div className="max-h-96 overflow-y-auto">
             {error && <p className="px-4 py-3 text-sm text-red-600" role="alert">{error}</p>}
-            {!error && !items && <p className="px-4 py-3 text-sm text-slate-500">Loading…</p>}
-            {items && items.length === 0 && <p className="px-4 py-6 text-sm text-slate-500 text-center">Nothing yet.</p>}
+            {!error && !items && (
+              <div className="space-y-3 px-4 py-4" role="status" aria-label="Loading">
+                {[0, 1, 2].map((i) => <div key={i} className="space-y-1.5"><div className="ui-skeleton h-3.5 w-3/4" /><div className="ui-skeleton h-3 w-1/2" /></div>)}
+              </div>
+            )}
+            {items && items.length === 0 && <p className="px-4 py-8 text-sm text-slate-500 text-center">You&apos;re all caught up.</p>}
             {items?.map((item) => (
               <button
                 key={item.id}
@@ -128,7 +132,7 @@ export function NotificationBell({ href }: { href: string }) {
               </button>
             ))}
           </div>
-          <Link href={href} onClick={() => setOpen(false)} className="block px-4 py-2.5 text-center text-sm font-medium text-slate-700 hover:bg-slate-50 rounded-b-xl">
+          <Link href={href} onClick={() => setOpen(false)} className="block border-t border-slate-100 bg-slate-50/60 px-4 py-2.5 text-center text-sm font-medium text-slate-700 hover:bg-slate-100">
             See all and choose how you&apos;re told
           </Link>
         </div>
