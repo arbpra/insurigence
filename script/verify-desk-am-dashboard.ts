@@ -6,7 +6,8 @@
  * The counts (open, overdue, due soon, waiting on agencies, to review,
  * renewals), the lists and their order, each agency's row, upcoming renewals
  * with their renewal requests, an AM limited to their own agencies, VAs and
- * agencies refused and logged, the real route, and the screens. Against the
+ * agencies refused and logged, the real route, the screens and their tabs
+ * (UAT, 19 December). Against the
  * shared database, with temporary agencies, people, accounts, policies and
  * requests, all removed at the end.
  */
@@ -18,7 +19,7 @@ import { prisma } from '../lib/prisma';
 import { createSession } from '../lib/auth';
 import { DeskAccessError, resolveDeskScope } from '../lib/desk/access';
 import { managerDashboard } from '../lib/desk/manager-dashboard';
-import { daysLeftLabel, lateBy, parseRenewalWindow, sentAgo } from '../lib/desk/dashboard-view';
+import { OVERVIEW_TABS, OVERVIEW_TAB_LABELS, daysLeftLabel, lateBy, overviewHref, parseOverviewTab, parseRenewalWindow, sentAgo } from '../lib/desk/dashboard-view';
 import { GET as dashboardRoute } from '../app/api/desk/dashboard/route';
 
 let pass = 0, fail = 0;
@@ -67,6 +68,15 @@ function pureLogic() {
   ok('how long ago a request was sent', sentAgo('2026-11-10T11:59:40Z', now) === 'just now' && sentAgo('2026-11-10T11:59:00Z', now) === '1 minute ago'
     && sentAgo('2026-11-10T11:35:00Z', now) === '25 minutes ago' && sentAgo('2026-11-10T11:00:00Z', now) === '1 hour ago' && sentAgo('2026-11-10T09:00:00Z', now) === '3 hours ago'
     && sentAgo('2026-11-09T12:00:00Z', now) === '1 day ago' && sentAgo('2026-11-07T11:00:00Z', now) === '3 days ago' && sentAgo('2026-11-10T13:00:00Z', now) === 'just now');
+
+  console.log('Tabs (UAT, 19 December)');
+  ok('five tabs, in order', OVERVIEW_TABS.join() === 'new,review,overdue,agencies,renewals'
+    && OVERVIEW_TABS.map((t) => OVERVIEW_TAB_LABELS[t]).join('|') === 'New requests|To review|Overdue|Your agencies|Renewals');
+  ok('tab from the address, New requests by default', parseOverviewTab('overdue') === 'overdue' && parseOverviewTab('renewals') === 'renewals'
+    && parseOverviewTab(undefined) === 'new' && parseOverviewTab('settings') === 'new' && parseOverviewTab('') === 'new' && parseOverviewTab(['review', 'new']) === 'review');
+  ok('address keeps the tab and window, leaving out the defaults', overviewHref('new', 60) === '/desk-ops' && overviewHref('review', 60) === '/desk-ops?tab=review'
+    && overviewHref('new', 30) === '/desk-ops?renewals=30' && overviewHref('renewals', 90) === '/desk-ops?tab=renewals&renewals=90');
+  ok('every tab survives the trip through the address', OVERVIEW_TABS.every((t) => parseOverviewTab(new URL(overviewHref(t, 30), 'http://x').searchParams.get('tab') ?? undefined) === t));
 }
 
 (async () => {
@@ -229,13 +239,22 @@ function pureLogic() {
     console.log('The screens');
     const page = read('app/(desk)/desk-ops/page.tsx');
     ok('a VA gets their own overview, managers the dashboard', page.includes("access.scope.kind === 'VA'") && page.includes('<VaOverview />') && page.includes('<ManagerDashboard'));
+    ok('the page opens the tab named in the address', page.includes('initialTab={parseOverviewTab(query.tab)}') && page.includes('initialWindow={parseRenewalWindow(query.renewals)}'));
     const va_ = read('app/components/desk/dashboard/VaOverview.tsx');
     ok('the VA overview reads only the queue\'s own counts', va_.includes("'/api/desk/queue'") && !va_.includes('/api/desk/dashboard'));
     const dash = read('app/components/desk/dashboard/ManagerDashboard.tsx');
     ok('requests open in the workspace', (dash.match(/href=\{`\/desk-ops\/tasks\/\$\{/g) ?? []).length === 4);
     ok('new requests: a tile and a list, with an empty message', dash.includes("key: 'new', label: 'New requests'") && dash.includes('data-testid="desk-dash-new"') && dash.includes('No new requests: everything sent in has been picked up.'));
     ok('says targets are internal', dash.includes('Due dates here are internal targets. Agencies never see them.'));
-    ok('the renewal window is kept in the address', dash.includes("days === 60 ? '/desk-ops' : `/desk-ops?renewals=${days}`"));
+    ok('the renewal window and the tab are kept in the address', dash.includes("replaceState(null, '', overviewHref(tab, days))") && dash.includes("replaceState(null, '', overviewHref(next, window_))"));
+    const panels = ['new', 'review', 'overdue', 'agencies', 'renewals'];
+    ok('each list is its own tab panel, shown only on its tab', panels.every((k) => dash.includes(`{tab === '${k}' && <section className={CARD} {...panel('${k}')} data-testid="desk-dash-${k}">`)));
+    ok('no list shows outside a tab', (dash.match(/<section /g) ?? []).length === panels.length);
+    ok('a tab bar screen readers understand', dash.includes('role="tablist"') && dash.includes('role="tab"') && dash.includes('aria-selected={tab === k}')
+      && dash.includes("tabIndex={tab === k ? 0 : -1}") && dash.includes("role: 'tabpanel'") && dash.includes('onKeyDown={moveTab}'));
+    ok('arrow keys, Home and End move between tabs', ['ArrowRight', 'ArrowLeft', "'Home'", "'End'"].every((k) => dash.includes(k)));
+    ok('each tab shows its count', dash.includes('{ new: c.new, review: c.review, overdue: c.overdue, agencies: c.agencies, renewals: c.renewals }') && dash.includes('tabCounts[k].toLocaleString'));
+    ok('the New requests, Overdue, To review and Renewals tiles open their tab', ["tab: 'new' }", "tab: 'overdue' }", "tab: 'review' }", "tab: 'renewals' }"].every((t) => dash.includes(t)) && dash.includes('onClick={() => chooseTab(tileTab)}'));
   } catch (err) {
     fail++;
     console.error(err);

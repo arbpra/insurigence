@@ -1,7 +1,7 @@
 import { deskPageAccess } from '@/components/desk/DeskAreaLayout';
 import { ManagerDashboard } from '@/components/desk/dashboard/ManagerDashboard';
 import { VaOverview } from '@/components/desk/dashboard/VaOverview';
-import { parseRenewalWindow } from '@/lib/desk/dashboard-view';
+import { parseOverviewTab, parseRenewalWindow } from '@/lib/desk/dashboard-view';
 
 type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> };
 
@@ -13,5 +13,6 @@ export default async function Page({ searchParams }: Props) {
   const access = await deskPageAccess('OPS', '/desk-ops');
   if (!access) return null;
   if (access.scope.kind === 'VA') return <VaOverview />;
-  return <ManagerDashboard initialWindow={parseRenewalWindow((await searchParams).renewals)} />;
+  const query = await searchParams;
+  return <ManagerDashboard initialWindow={parseRenewalWindow(query.renewals)} initialTab={parseOverviewTab(query.tab)} />;
 }

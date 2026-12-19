@@ -1,11 +1,12 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import Link from 'next/link';
 import { dayLabel } from '@/lib/desk/account-form';
 import {
-  DUE_SOON_HOURS, OVERDUE_LIMIT, RENEWAL_WINDOWS, REVIEW_REASON_LABELS, daysLeftLabel, lateBy, sentAgo,
-  type RenewalWindow, type ReviewReason,
+  DUE_SOON_HOURS, OVERDUE_LIMIT, OVERVIEW_TABS, OVERVIEW_TAB_LABELS, RENEWAL_WINDOWS, REVIEW_REASON_LABELS,
+  daysLeftLabel, lateBy, overviewHref, sentAgo,
+  type OverviewTab, type RenewalWindow, type ReviewReason,
 } from '@/lib/desk/dashboard-view';
 
 type Ref = { id: string; name: string };
@@ -46,8 +47,10 @@ const shown = (rows: number, total: number, what: string) =>
   total > rows ? <p className="text-xs text-slate-500 mt-2">Showing {rows} of {total.toLocaleString('en-US')} {what}.</p> : null;
 
 /** An Account Manager's (or Operations Manager's) overview across their agencies. */
-export function ManagerDashboard({ initialWindow }: { initialWindow: RenewalWindow }) {
+export function ManagerDashboard({ initialWindow, initialTab }: { initialWindow: RenewalWindow; initialTab: OverviewTab }) {
   const [window_, setWindow] = useState<RenewalWindow>(initialWindow);
+  const [tab, setTab] = useState<OverviewTab>(initialTab);
+  const tabButtons = useRef<Partial<Record<OverviewTab, HTMLButtonElement | null>>>({});
   const [data, setData] = useState<Dashboard | null>(null);
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
@@ -76,7 +79,24 @@ export function ManagerDashboard({ initialWindow }: { initialWindow: RenewalWind
 
   function chooseWindow(days: RenewalWindow) {
     setWindow(days);
-    try { window.history.replaceState(null, '', days === 60 ? '/desk-ops' : `/desk-ops?renewals=${days}`); } catch { /* address only */ }
+    try { window.history.replaceState(null, '', overviewHref(tab, days)); } catch { /* address only */ }
+  }
+
+  function chooseTab(next: OverviewTab, focus = false) {
+    setTab(next);
+    try { window.history.replaceState(null, '', overviewHref(next, window_)); } catch { /* address only */ }
+    if (focus) tabButtons.current[next]?.focus();
+  }
+
+  /** Arrow keys, Home and End move between tabs, as screen readers expect. */
+  function moveTab(e: KeyboardEvent<HTMLDivElement>) {
+    const at = OVERVIEW_TABS.indexOf(tab);
+    const to = e.key === 'ArrowRight' ? (at + 1) % OVERVIEW_TABS.length
+      : e.key === 'ArrowLeft' ? (at - 1 + OVERVIEW_TABS.length) % OVERVIEW_TABS.length
+      : e.key === 'Home' ? 0 : e.key === 'End' ? OVERVIEW_TABS.length - 1 : -1;
+    if (to < 0) return;
+    e.preventDefault();
+    chooseTab(OVERVIEW_TABS[to], true);
   }
 
   if (error && !data) {
@@ -90,15 +110,17 @@ export function ManagerDashboard({ initialWindow }: { initialWindow: RenewalWind
   if (!data) return <p className="text-sm text-slate-500">Loading…</p>;
   const c = data.counts;
 
-  const tiles: { key: string; label: string; value: number; note: string; tone?: string; href?: string }[] = [
-    { key: 'new', label: 'New requests', value: c.new, note: 'not picked up yet', tone: c.new ? 'text-sky-700' : undefined },
+  const tiles: { key: string; label: string; value: number; note: string; tone?: string; tab?: OverviewTab }[] = [
+    { key: 'new', label: 'New requests', value: c.new, note: 'not picked up yet', tone: c.new ? 'text-sky-700' : undefined, tab: 'new' },
     { key: 'open', label: 'Open requests', value: c.open, note: `across ${c.agencies} ${c.agencies === 1 ? 'agency' : 'agencies'}` },
-    { key: 'overdue', label: 'Overdue', value: c.overdue, note: 'past the internal target', tone: c.overdue ? 'text-red-700' : undefined },
+    { key: 'overdue', label: 'Overdue', value: c.overdue, note: 'past the internal target', tone: c.overdue ? 'text-red-700' : undefined, tab: 'overdue' },
     { key: 'soon', label: 'Due soon', value: c.dueSoon, note: `within ${DUE_SOON_HOURS} hours`, tone: c.dueSoon ? 'text-amber-700' : undefined },
     { key: 'waiting', label: 'Waiting on agencies', value: c.waitingOnAgency, note: 'the clock is paused' },
-    { key: 'review', label: 'To review', value: c.review, note: c.unrouted ? `${c.unrouted} not routed to a pod` : 'QA, escalations, routing' },
-    { key: 'renewals', label: 'Renewals', value: c.renewals, note: `expiring in the next ${data.renewalDays} days` },
+    { key: 'review', label: 'To review', value: c.review, note: c.unrouted ? `${c.unrouted} not routed to a pod` : 'QA, escalations, routing', tab: 'review' },
+    { key: 'renewals', label: 'Renewals', value: c.renewals, note: `expiring in the next ${data.renewalDays} days`, tab: 'renewals' },
   ];
+  const tabCounts: Record<OverviewTab, number> = { new: c.new, review: c.review, overdue: c.overdue, agencies: c.agencies, renewals: c.renewals };
+  const panel = (k: OverviewTab) => ({ role: 'tabpanel', id: `desk-panel-${k}`, 'aria-labelledby': `desk-tab-${k}`, tabIndex: 0 });
 
   return (
     <div data-testid="desk-dashboard" aria-busy={loading}>
@@ -109,16 +131,38 @@ export function ManagerDashboard({ initialWindow }: { initialWindow: RenewalWind
       {error && <p className="text-sm text-red-600 mb-4" role="alert">{error}</p>}
 
       <div className="grid gap-3 grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 mb-5" data-testid="desk-dash-tiles">
-        {tiles.map((t) => (
-          <div key={t.key} className={CARD} data-testid={`desk-dash-tile-${t.key}`}>
-            <p className="text-sm text-slate-500">{t.label}</p>
-            <p className={`text-3xl font-semibold mt-1 ${t.tone ?? 'text-slate-900'}`} data-testid={`desk-dash-count-${t.key}`}>{t.value.toLocaleString('en-US')}</p>
-            <p className="text-xs text-slate-500 mt-1">{t.note}</p>
-          </div>
+        {tiles.map((t) => {
+          const body = (
+            <>
+              <p className="text-sm text-slate-500">{t.label}</p>
+              <p className={`text-3xl font-semibold mt-1 ${t.tone ?? 'text-slate-900'}`} data-testid={`desk-dash-count-${t.key}`}>{t.value.toLocaleString('en-US')}</p>
+              <p className="text-xs text-slate-500 mt-1">{t.note}</p>
+            </>
+          );
+          const tileTab = t.tab;
+          return tileTab ? (
+            <button key={t.key} type="button" className={`${CARD} text-left hover:border-slate-400 ${tab === tileTab ? 'ring-2 ring-slate-300' : ''}`}
+              aria-controls={`desk-panel-${tileTab}`} onClick={() => chooseTab(tileTab)} data-testid={`desk-dash-tile-${t.key}`}>
+              {body}
+            </button>
+          ) : <div key={t.key} className={CARD} data-testid={`desk-dash-tile-${t.key}`}>{body}</div>;
+        })}
+      </div>
+
+      <div role="tablist" aria-label="Overview lists" className="flex gap-1 overflow-x-auto border-b border-slate-200 mb-4" onKeyDown={moveTab} data-testid="desk-dash-tabs">
+        {OVERVIEW_TABS.map((k) => (
+          <button key={k} type="button" role="tab" id={`desk-tab-${k}`} aria-selected={tab === k} aria-controls={`desk-panel-${k}`} tabIndex={tab === k ? 0 : -1}
+            ref={(el) => { tabButtons.current[k] = el; }}
+            className={`px-3 py-2 text-sm font-medium whitespace-nowrap border-b-2 -mb-px ${tab === k ? '' : 'border-transparent text-slate-600 hover:text-slate-900'}`}
+            style={tab === k ? { borderColor: ACCENT, color: ACCENT } : undefined}
+            onClick={() => chooseTab(k)} data-testid={`desk-dash-tab-${k}`}>
+            {OVERVIEW_TAB_LABELS[k]}
+            <span className="ml-1.5 px-1.5 py-0.5 rounded-full text-xs bg-slate-100 text-slate-700" data-testid={`desk-dash-tab-count-${k}`}>{tabCounts[k].toLocaleString('en-US')}</span>
+          </button>
         ))}
       </div>
 
-      <section className={`${CARD} mb-4`} data-testid="desk-dash-new">
+      {tab === 'new' && <section className={CARD} {...panel('new')} data-testid="desk-dash-new">
         <h2 className={`${H2} mb-1`}>New requests</h2>
         <p className="text-xs text-slate-500 mb-3">Sent in and not picked up yet, newest first. They are also in each pod&apos;s queue.</p>
         {data.fresh.length === 0 ? <p className="text-sm text-slate-500" data-testid="desk-dash-new-none">No new requests: everything sent in has been picked up.</p> : (
@@ -142,52 +186,50 @@ export function ManagerDashboard({ initialWindow }: { initialWindow: RenewalWind
           </ul>
         )}
         {shown(data.fresh.length, c.new, 'new requests')}
-      </section>
+      </section>}
 
-      <div className="grid gap-4 lg:grid-cols-2 mb-4">
-        <section className={CARD} data-testid="desk-dash-review">
-          <h2 className={`${H2} mb-3`}>To review</h2>
-          {data.review.length === 0 ? <p className="text-sm text-slate-500">Nothing needs a manager right now.</p> : (
-            <ul className="grid gap-2 list-none p-0">
-              {data.review.map((t) => (
-                <li key={t.id} className="border border-slate-200 rounded-lg p-3 min-w-0" data-testid="desk-dash-review-item">
-                  <Link href={`/desk-ops/tasks/${t.id}`} className="font-medium hover:underline break-words" style={{ color: ACCENT }} data-testid="desk-dash-review-open">
-                    <span className="text-slate-400 mr-1">#{t.reference}</span>{t.title}
-                  </Link>
-                  <p className="text-xs text-slate-500 mt-0.5">{t.agency.name} · {t.typeLabel} · {t.statusLabel}</p>
-                  <div className="flex flex-wrap gap-1 mt-1">
-                    {t.reasons.map((r) => <span key={r} className={`px-2 py-0.5 rounded-full text-xs font-medium ${REASON_BADGE[r]}`} data-testid="desk-dash-review-reason">{REVIEW_REASON_LABELS[r]}</span>)}
-                  </div>
-                  {t.escalationReason && <p className="text-sm text-slate-700 mt-1 break-words">{t.escalationReason}</p>}
-                </li>
-              ))}
-            </ul>
-          )}
-          {shown(data.review.length, c.review, 'items')}
-        </section>
+      {tab === 'review' && <section className={CARD} {...panel('review')} data-testid="desk-dash-review">
+        <h2 className={`${H2} mb-3`}>To review</h2>
+        {data.review.length === 0 ? <p className="text-sm text-slate-500">Nothing needs a manager right now.</p> : (
+          <ul className="grid gap-2 list-none p-0">
+            {data.review.map((t) => (
+              <li key={t.id} className="border border-slate-200 rounded-lg p-3 min-w-0" data-testid="desk-dash-review-item">
+                <Link href={`/desk-ops/tasks/${t.id}`} className="font-medium hover:underline break-words" style={{ color: ACCENT }} data-testid="desk-dash-review-open">
+                  <span className="text-slate-400 mr-1">#{t.reference}</span>{t.title}
+                </Link>
+                <p className="text-xs text-slate-500 mt-0.5">{t.agency.name} · {t.typeLabel} · {t.statusLabel}</p>
+                <div className="flex flex-wrap gap-1 mt-1">
+                  {t.reasons.map((r) => <span key={r} className={`px-2 py-0.5 rounded-full text-xs font-medium ${REASON_BADGE[r]}`} data-testid="desk-dash-review-reason">{REVIEW_REASON_LABELS[r]}</span>)}
+                </div>
+                {t.escalationReason && <p className="text-sm text-slate-700 mt-1 break-words">{t.escalationReason}</p>}
+              </li>
+            ))}
+          </ul>
+        )}
+        {shown(data.review.length, c.review, 'items')}
+      </section>}
 
-        <section className={CARD} data-testid="desk-dash-overdue">
-          <h2 className={`${H2} mb-3`}>Most overdue</h2>
-          {data.overdue.length === 0 ? <p className="text-sm text-slate-500">Nothing is overdue.</p> : (
-            <ul className="grid gap-2 list-none p-0">
-              {data.overdue.map((t) => (
-                <li key={t.id} className="border border-slate-200 rounded-lg p-3 min-w-0" data-testid="desk-dash-overdue-item">
-                  <Link href={`/desk-ops/tasks/${t.id}`} className="font-medium hover:underline break-words" style={{ color: ACCENT }} data-testid="desk-dash-overdue-open">
-                    <span className="text-slate-400 mr-1">#{t.reference}</span>{t.title}
-                  </Link>
-                  <p className="text-xs text-slate-500 mt-0.5">{t.agency.name} · {t.statusLabel} · {t.assignee ?? 'Nobody has it'}</p>
-                  <p className="text-sm text-red-700 font-medium mt-0.5" data-testid="desk-dash-overdue-late">{lateBy(t.dueAt, now)} overdue</p>
-                </li>
-              ))}
-            </ul>
-          )}
-          {c.overdue > OVERDUE_LIMIT && (
-            <p className="text-xs text-slate-500 mt-2">Showing the {data.overdue.length} most overdue of {c.overdue}. <Link href="/desk-ops/queue?overdue=1" className="underline">Overdue in the Pod queue</Link></p>
-          )}
-        </section>
-      </div>
+      {tab === 'overdue' && <section className={CARD} {...panel('overdue')} data-testid="desk-dash-overdue">
+        <h2 className={`${H2} mb-3`}>Most overdue</h2>
+        {data.overdue.length === 0 ? <p className="text-sm text-slate-500">Nothing is overdue.</p> : (
+          <ul className="grid gap-2 list-none p-0">
+            {data.overdue.map((t) => (
+              <li key={t.id} className="border border-slate-200 rounded-lg p-3 min-w-0" data-testid="desk-dash-overdue-item">
+                <Link href={`/desk-ops/tasks/${t.id}`} className="font-medium hover:underline break-words" style={{ color: ACCENT }} data-testid="desk-dash-overdue-open">
+                  <span className="text-slate-400 mr-1">#{t.reference}</span>{t.title}
+                </Link>
+                <p className="text-xs text-slate-500 mt-0.5">{t.agency.name} · {t.statusLabel} · {t.assignee ?? 'Nobody has it'}</p>
+                <p className="text-sm text-red-700 font-medium mt-0.5" data-testid="desk-dash-overdue-late">{lateBy(t.dueAt, now)} overdue</p>
+              </li>
+            ))}
+          </ul>
+        )}
+        {c.overdue > OVERDUE_LIMIT && (
+          <p className="text-xs text-slate-500 mt-2">Showing the {data.overdue.length} most overdue of {c.overdue}. <Link href="/desk-ops/queue?overdue=1" className="underline">Overdue in the Pod queue</Link></p>
+        )}
+      </section>}
 
-      <section className={`${CARD} mb-4`} data-testid="desk-dash-agencies">
+      {tab === 'agencies' && <section className={CARD} {...panel('agencies')} data-testid="desk-dash-agencies">
         <h2 className={`${H2} mb-3`}>Your agencies</h2>
         {data.agencies.length === 0 ? <p className="text-sm text-slate-500">No agencies are assigned to you yet.</p> : (
           <div className="overflow-x-auto -mx-4 sm:mx-0 px-4 sm:px-0">
@@ -220,9 +262,9 @@ export function ManagerDashboard({ initialWindow }: { initialWindow: RenewalWind
           </div>
         )}
         {shown(data.agencies.length, c.agencies, 'agencies')}
-      </section>
+      </section>}
 
-      <section className={CARD} data-testid="desk-dash-renewals">
+      {tab === 'renewals' && <section className={CARD} {...panel('renewals')} data-testid="desk-dash-renewals">
         <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
           <h2 className={H2}>Upcoming renewals</h2>
           <div className="flex gap-1" role="group" aria-label="Expiring within">
@@ -254,7 +296,7 @@ export function ManagerDashboard({ initialWindow }: { initialWindow: RenewalWind
           </ul>
         )}
         {shown(data.renewals.length, c.renewals, 'policies')}
-      </section>
+      </section>}
     </div>
   );
 }

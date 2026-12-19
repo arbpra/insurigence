@@ -23,6 +23,34 @@ export const REVIEW_REASON_LABELS: Record<ReviewReason, string> = {
 
 export const isRenewalWindow = (v: unknown): v is RenewalWindow => (RENEWAL_WINDOWS as readonly unknown[]).includes(v);
 
+/** The overview's tabs, in order. "New requests" is the default. */
+export const OVERVIEW_TABS = ['new', 'review', 'overdue', 'agencies', 'renewals'] as const;
+export type OverviewTab = (typeof OVERVIEW_TABS)[number];
+export const OVERVIEW_TAB_LABELS: Record<OverviewTab, string> = {
+  new: 'New requests',
+  review: 'To review',
+  overdue: 'Overdue',
+  agencies: 'Your agencies',
+  renewals: 'Renewals',
+};
+
+export const isOverviewTab = (v: unknown): v is OverviewTab => (OVERVIEW_TABS as readonly unknown[]).includes(v);
+
+/** The tab from the address; anything else opens New requests. */
+export function parseOverviewTab(value: string | string[] | undefined): OverviewTab {
+  const v = Array.isArray(value) ? value[0] : value;
+  return isOverviewTab(v) ? v : 'new';
+}
+
+/** The overview's address for a tab and renewal window, leaving out the defaults. */
+export function overviewHref(tab: OverviewTab, days: RenewalWindow): string {
+  const q = new URLSearchParams();
+  if (tab !== 'new') q.set('tab', tab);
+  if (days !== 60) q.set('renewals', String(days));
+  const qs = q.toString();
+  return qs ? `/desk-ops?${qs}` : '/desk-ops';
+}
+
 /** The renewal window from the address; anything else falls back to 60 days. */
 export function parseRenewalWindow(value: string | string[] | undefined): RenewalWindow {
   const n = Number(Array.isArray(value) ? value[0] : value);
