@@ -1,3 +1,6 @@
+import { randomBytes } from 'crypto';
+import type { PrismaClient } from '@prisma/client';
+
 /**
  * Default Commercial GL intake form provisioned for a newly signed-up agency.
  *
@@ -66,3 +69,39 @@ export const DEFAULT_COMMERCIAL_GL_FORM = {
     ],
   },
 };
+
+type IntakeDb = Pick<PrismaClient, 'intakeForm' | 'agency'>;
+
+/** A new form's data. publicToken is `String? @unique`, so always give one; the form stays private (isPublic false). */
+const newForm = (agencyId: string) => ({
+  agencyId,
+  lob: DEFAULT_COMMERCIAL_GL_FORM.lob,
+  name: DEFAULT_COMMERCIAL_GL_FORM.name,
+  isActive: true,
+  definition: DEFAULT_COMMERCIAL_GL_FORM.definition,
+  publicToken: randomBytes(32).toString('hex'),
+});
+
+/**
+ * Gives the agency the standard Commercial GL form if it has none at all.
+ * Every way an agency is created calls this (sign-up, Super Admin, the Desk
+ * demo and test agency). A form the agency switched off is left switched off.
+ * Returns whether one was created.
+ */
+export async function ensureCommercialGlForm(db: IntakeDb, agencyId: string): Promise<boolean> {
+  if (await db.intakeForm.count({ where: { agencyId, lob: 'COMMERCIAL_GL' } })) return false;
+  await db.intakeForm.create({ data: newForm(agencyId) });
+  return true;
+}
+
+/**
+ * Adds the standard form to every agency without one (run by `npm run
+ * db:seed:desk` on each deploy): agencies created before every path gave one.
+ * `agencyIds` limits it, for tests. Returns the names of the agencies given one.
+ */
+export async function addMissingCommercialGlForms(db: IntakeDb, opts: { agencyIds?: string[] } = {}): Promise<string[]> {
+  const agencies = await db.agency.findMany({ where: opts.agencyIds ? { id: { in: opts.agencyIds } } : {}, select: { id: true, name: true } });
+  const added: string[] = [];
+  for (const a of agencies) if (await ensureCommercialGlForm(db, a.id)) added.push(a.name);
+  return added;
+}

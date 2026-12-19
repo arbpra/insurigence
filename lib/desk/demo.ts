@@ -27,6 +27,7 @@ import { literal } from './literal-match';
 import { sendMessage } from './messages';
 import { addTaskNote, assignTask, changeTaskStatus, createSubtask, createTask, escalateTask, restrictTask } from './tasks';
 import { r2DocumentStore, type DocumentStore } from './task-documents';
+import { ensureCommercialGlForm } from '@/lib/defaultIntakeForm';
 
 type Db = PrismaClient;
 
@@ -57,10 +58,15 @@ export async function removeDemo(db: Db, domain = DEMO_DOMAIN, store: DocumentSt
 
   // Files uploaded during testing go first, so none is left in storage with no record pointing to it.
   // Still stored: attached, or removed but kept for restoring (Module 65). A file already purged is gone.
-  const stored = await db.taskDocument.findMany({
-    where: { agencyId, OR: [{ deletedAt: null }, { deletedAt: { isSet: false } }, { fileKept: true }] },
-    select: { storageKey: true },
-  });
+  const stored = [
+    ...await db.taskDocument.findMany({
+      where: { agencyId, OR: [{ deletedAt: null }, { deletedAt: { isSet: false } }, { fileKept: true }] },
+      select: { storageKey: true },
+    }),
+    // Carrier quote documents, if the testers went on from an intake to quotes.
+    ...(await db.quoteOption.findMany({ where: { agencyId, documentKey: { not: null } }, select: { documentKey: true } }))
+      .map((q) => ({ storageKey: q.documentKey! })),
+  ];
   if (stored.length && !store.configured()) {
     throw new Error(`The demo has ${stored.length} stored files, but file storage isn't configured here, so they can't be deleted; nothing was removed.`);
   }
@@ -68,6 +74,25 @@ export async function removeDemo(db: Db, domain = DEMO_DOMAIN, store: DocumentSt
   for (const { storageKey } of stored) await store.remove(storageKey).catch(() => { filesFailed += 1; });
   if (filesFailed) throw new Error(`${filesFailed} of ${stored.length} stored files couldn't be deleted; nothing else was removed. Run it again.`);
 
+  // The agency's own side, now that the demo agencies have an intake form (UAT, 19 December):
+  // intakes, leads and anything quoted or proposed from them, children first (no cascading deletes).
+  await db.proposalActivityEvent.deleteMany({ where: { agencyId } });
+  await db.proposalSignature.deleteMany({ where: { agencyId } });
+  await db.proposal.deleteMany({ where: { agencyId } });
+  await db.coverageRecommendationSet.deleteMany({ where: { agencyId } });
+  await db.acordDraft.deleteMany({ where: { agencyId } });
+  await db.aiRun.deleteMany({ where: { agencyId } });
+  await db.leadCarrierFit.deleteMany({ where: { agencyId } });
+  await db.quoteOption.deleteMany({ where: { agencyId } });
+  await db.activityEvent.deleteMany({ where: { OR: [{ agencyId }, { userId: byUser }] } });
+  await db.lead.deleteMany({ where: { agencyId } });
+  await db.intakeSubmission.deleteMany({ where: { agencyId } });
+  await db.intakeForm.deleteMany({ where: { agencyId } });
+  const carriers = await db.carrier.findMany({ where: { agencyId }, select: { id: true } });
+  await db.appetiteGuide.deleteMany({ where: { carrierId: { in: carriers.map((c) => c.id) } } });
+  await db.carrierAppetiteRule.deleteMany({ where: { agencyId } });
+  await db.carrier.deleteMany({ where: { agencyId } });
+  await db.billingAccount.deleteMany({ where: { agencyId } });
   await db.deskNotification.deleteMany({ where: { OR: [{ agencyId }, { recipientId: byUser }] } });
   // Modules 61–66: in-app items and preferences, agency calendars, renewal
   // claims, retention exceptions and legal holds, and covers between people.
@@ -156,12 +181,17 @@ export async function seedDemo(db: Db, opts: { password: string; domain?: string
     logins.push({ view, who: `${firstName} ${lastName}`, email });
     return user;
   };
-  const agency = (name: string, local: string, ams: AmsSystem, instructions: string) => db.agency.create({
-    data: {
-      name, primaryEmail: `${local}@${domain}`, phone: '(555) 010-0100', deskEnabled: true, deskEnabledAt: new Date(now.getTime() - 60 * DAY),
-      amsSystem: ams, deskInstructions: instructions,
-    },
-  });
+  const agency = async (name: string, local: string, ams: AmsSystem, instructions: string) => {
+    const created = await db.agency.create({
+      data: {
+        name, primaryEmail: `${local}@${domain}`, phone: '(555) 010-0100', deskEnabled: true, deskEnabledAt: new Date(now.getTime() - 60 * DAY),
+        amsSystem: ams, deskInstructions: instructions,
+      },
+    });
+    // Its Commercial GL intake form, as every agency has (UAT, 19 December).
+    await ensureCommercialGlForm(db, created.id);
+    return created;
+  };
 
   // ── The Desk team ──
   const ops = await person('Insurigence Admin', 'olivia.ops', 'Olivia', 'Reyes', 'DESK_ADMIN');

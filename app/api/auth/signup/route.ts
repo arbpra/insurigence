@@ -1,8 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { randomBytes } from 'crypto';
 import prisma from '@/lib/prisma';
 import { hashPassword, createSession } from '@/lib/auth';
-import { DEFAULT_COMMERCIAL_GL_FORM } from '@/lib/defaultIntakeForm';
+import { ensureCommercialGlForm } from '@/lib/defaultIntakeForm';
 import { literal } from '@/lib/desk/literal-match';
 
 /**
@@ -105,19 +104,7 @@ export async function POST(request: NextRequest) {
         },
       });
 
-      await prisma.intakeForm.create({
-        data: {
-          agencyId: agency.id,
-          lob: DEFAULT_COMMERCIAL_GL_FORM.lob,
-          name: DEFAULT_COMMERCIAL_GL_FORM.name,
-          isActive: true,
-          definition: DEFAULT_COMMERCIAL_GL_FORM.definition,
-          // publicToken is `String? @unique`: MongoDB's unique index rejects a
-          // second null, so always assign one. The form stays private — public
-          // access requires isPublic (default false), not just a token.
-          publicToken: randomBytes(32).toString('hex'),
-        },
-      });
+      await ensureCommercialGlForm(prisma, agency.id);
     } catch (err) {
       // Roll back everything so a failed signup can be retried with the same
       // email (otherwise an orphaned user would block it).

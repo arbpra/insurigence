@@ -25,6 +25,7 @@
 import { zipSync, strToU8 } from 'fflate';
 import type { AmsSystem, PrismaClient, ServiceClass, UserRole } from '@prisma/client';
 import { hashPassword } from '@/lib/auth';
+import { ensureCommercialGlForm } from '@/lib/defaultIntakeForm';
 import { ensureDeskDefaults } from './defaults';
 import { findDemo } from './demo';
 import { insuredNameKey } from './insureds';
@@ -277,6 +278,7 @@ export async function seedTestAgency(db: Db, opts: { password: string; domain?: 
       deskInstructions: 'Test agency for the pre-launch walkthrough. Certificates copy the producer; renewal summaries go to the Owner / Admin.',
     },
   });
+  await ensureCommercialGlForm(db, agency.id);
   const owner = await person('Agency Owner / Admin', 'claire.owner', 'Claire', 'Donovan', 'ADMIN', { agencyId: agency.id });
   const csr = await person('Agency CSR (whole book)', 'pat.csr', 'Pat', 'Guerrero', 'CSR', { agencyId: agency.id, bookAccess: 'ALL' });
   const dana = await person('Agency Producer', 'dana.producer', 'Dana', 'Kowalski', 'AGENT', { agencyId: agency.id });

@@ -20,6 +20,11 @@ import { commitImport, getImportPreview } from '../lib/desk/import-commit';
 import { getImportMapping, saveImportMapping, setImportHeaderRow, stageImport } from '../lib/desk/imports';
 import { createTask } from '../lib/desk/tasks';
 import type { DocumentStore } from '../lib/desk/task-documents';
+import { NextRequest } from 'next/server';
+import { createSession } from '../lib/auth';
+import { addMissingCommercialGlForms } from '../lib/defaultIntakeForm';
+import { POST as submitIntake } from '../app/api/intake/submit/route';
+import { POST as createAgencyRoute } from '../app/api/super-admin/agencies/route';
 import { getTaskDetail } from '../lib/desk/task-api';
 import { HAWKSOFT_ROWS, EPIC_ROWS, TEST_AGENCY_DOMAIN, TEST_AGENCY_NAME, TEST_BOOK, TEST_FILE_FACTS, seedTestAgency, testAgencyFiles } from '../lib/desk/test-agency';
 
@@ -119,6 +124,21 @@ const same = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every(
     ok('the producer sees it on their account, not the other producer', await sees('dana.producer') && !(await sees('ben.producer')));
     ok('the CSR sees the whole book', await sees('pat.csr'));
 
+    console.log('The Commercial GL intake form (UAT, 19 December)');
+    const forms = await prisma.intakeForm.findMany({ where: { agencyId } });
+    ok('the agency has its Commercial GL form: active, private', forms.length === 1 && forms[0].lob === 'COMMERCIAL_GL' && forms[0].isActive && !forms[0].isPublic && !!forms[0].publicToken);
+    const post = async (handler: (r: NextRequest) => Promise<Response>, url: string, userId: string, body: Json) => {
+      const token = await createSession(userId);
+      return handler(new NextRequest(`http://local.test${url}`, { method: 'POST', headers: { cookie: `session_token=${token}`, 'content-type': 'application/json' }, body: JSON.stringify(body) }));
+    };
+    const intake = await post(submitIntake, '/api/intake/submit', by('claire.owner').id, {
+      companyName: `${TAG} Lakeside Deli`, industry: 'Restaurant', contactName: 'Sam Rivers', contactEmail: `sam@${DOMAIN}`, yearsInBusiness: 4, annualRevenue: 800000,
+    });
+    const lead = await prisma.lead.findFirst({ where: { agencyId } });
+    ok('the Owner / Admin submits it: accepted, and a lead is made', intake.status < 300 && !!lead && (await prisma.intakeSubmission.count({ where: { agencyId } })) === 1, { status: intake.status, body: await intake.clone().text() });
+    // A quote with its document stored, as if they went on to quoting.
+    await prisma.quoteOption.create({ data: { agencyId, leadId: lead!.id, documentKey: `${TAG}/quote.pdf`, documentName: 'quote.pdf' } as Json });
+
     console.log('Importing the Epic policy list (CSV)');
     const stage = (f: { name: string; bytes: Uint8Array }) => stageImport(prisma, sOwner, { fileName: f.name, bytes: f.bytes }, CTX);
     const mapAll = async (id: string) => {
@@ -185,16 +205,16 @@ const same = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every(
       remove: async (key) => { if (opts.fail && key.endsWith('kept')) throw new Error('store down'); removedKeys.push(key); },
     });
     const offMsg = await removeDemo(prisma, DOMAIN, store({ on: false })).then(() => '', (e: Error) => e.message);
-    ok('stored files and no storage here: refused, saying why, and nothing removed', offMsg.includes('2 stored files') && (await findDemo(prisma, DOMAIN)).users.length === 13, offMsg);
+    ok('stored files and no storage here: refused, saying why, and nothing removed', offMsg.includes('3 stored files') && (await findDemo(prisma, DOMAIN)).users.length === 13, offMsg);
     const failMsg = await removeDemo(prisma, DOMAIN, store({ fail: true })).then(() => '', (e: Error) => e.message);
-    ok('a file that can\'t be deleted: refused, nothing else removed', failMsg.includes('1 of 2') && (await findDemo(prisma, DOMAIN)).agencies.length === 1
+    ok('a file that can\'t be deleted: refused, nothing else removed', failMsg.includes('1 of 3') && (await findDemo(prisma, DOMAIN)).agencies.length === 1
       && (await prisma.taskDocument.count({ where: { agencyId } })) === 3, failMsg);
     removedKeys.length = 0;
     const podsBefore = await prisma.pod.count();
     const removed = await removeDemo(prisma, DOMAIN, store());
     ok('removed: the agency, 13 people, the request', removed.agencies === 1 && removed.users === 13 && removed.tasks === 1, removed);
-    ok('…and its files deleted from storage first: the attached and the kept one, not the one already purged', removed.files === 2
-      && removedKeys.sort().join() === [`${TAG}/attached`, `${TAG}/kept`].join(), removedKeys);
+    ok('…and its files deleted from storage first: the attached, the kept and the quote document, not the one already purged', removed.files === 3
+      && removedKeys.sort().join() === [`${TAG}/attached`, `${TAG}/kept`, `${TAG}/quote.pdf`].join(), removedKeys);
     const left = await Promise.all([
       prisma.insuredAccount.count({ where: { agencyId } }), prisma.policy.count({ where: { agencyId } }), prisma.importBatch.count({ where: { agencyId } }),
       prisma.accountClassification.count({ where: { agencyId } }), prisma.agencyOverageSettings.count({ where: { agencyId } }), prisma.agencyPodAccess.count({ where: { agencyId } }),
@@ -203,9 +223,38 @@ const same = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every(
       prisma.deskNotificationPreference.count({ where: { userId: { in: users.map((u) => u.id) } } }), prisma.agencyCalendar.count({ where: { agencyId } }),
       prisma.deskLegalHold.count({ where: { agencyId } }), prisma.deskAgencyRetention.count({ where: { agencyId } }),
       prisma.deskCoverage.count({ where: { absentUserId: { in: users.map((u) => u.id) } } }), prisma.deskAuditLog.count({ where: { agencyId } }),
+      prisma.intakeForm.count({ where: { agencyId } }), prisma.intakeSubmission.count({ where: { agencyId } }), prisma.lead.count({ where: { agencyId } }),
+      prisma.quoteOption.count({ where: { agencyId } }), prisma.activityEvent.count({ where: { agencyId } }),
     ]);
-    ok('nothing of it left: book, imports, settings, positions, lines, pods, notifications, calendar, holds, covers, log', left.every((n) => n === 0), left);
+    ok('nothing of it left: book, imports, settings, positions, lines, pods, notifications, calendar, holds, covers, log, intake form, intakes, leads, quotes', left.every((n) => n === 0), left);
     ok('the real pods stay', (await prisma.pod.count()) === podsBefore);
+
+    console.log('Every agency gets the form');
+    {
+      const admin = await prisma.user.create({ data: { email: `${TAG}.super@${DOMAIN}`, firstName: 'Temp', lastName: 'Admin', role: 'SUPER_ADMIN', isActive: true, mustChangePassword: false } });
+      const made: string[] = [];
+      try {
+        const res = await post(createAgencyRoute, '/api/super-admin/agencies', admin.id, { name: `${TAG} Super Admin agency` });
+        const created = (await res.json() as Json).agency;
+        if (created?.id) made.push(created.id);
+        ok('an agency the Super Admin creates has the Commercial GL form at once', res.status === 201 && (await prisma.intakeForm.count({ where: { agencyId: created?.id, lob: 'COMMERCIAL_GL', isActive: true } })) === 1, res.status);
+        const bare = await prisma.agency.create({ data: { name: `${TAG} without a form` } });
+        const off = await prisma.agency.create({ data: { name: `${TAG} form switched off` } });
+        made.push(bare.id, off.id);
+        await prisma.intakeForm.create({ data: { agencyId: off.id, lob: 'COMMERCIAL_GL', name: 'Old form', definition: {}, isActive: false, publicToken: `${TAG}-off` } });
+        const added = await addMissingCommercialGlForms(prisma, { agencyIds: made });
+        ok('the deploy step adds it to an agency without one, and only that one', added.length === 1 && added[0] === bare.name
+          && (await prisma.intakeForm.count({ where: { agencyId: bare.id, isActive: true } })) === 1, added);
+        ok('…leaving a form the agency switched off as it is', (await prisma.intakeForm.count({ where: { agencyId: off.id } })) === 1 && !(await prisma.intakeForm.findFirstOrThrow({ where: { agencyId: off.id } })).isActive);
+        ok('…and a second run adds nothing', (await addMissingCommercialGlForms(prisma, { agencyIds: made })).length === 0);
+        ok('the deploy step runs it', read('script/seed-desk.ts').includes('addMissingCommercialGlForms(prisma)'));
+      } finally {
+        await prisma.intakeForm.deleteMany({ where: { agencyId: { in: made } } });
+        await prisma.agency.deleteMany({ where: { id: { in: made } } });
+        await prisma.session.deleteMany({ where: { userId: admin.id } });
+        await prisma.user.delete({ where: { id: admin.id } });
+      }
+    }
 
     console.log('The wiring');
     const pkg = JSON.parse(read('package.json'));

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { validateSuperAdmin } from '@/lib/super-admin-auth';
+import { ensureCommercialGlForm } from '@/lib/defaultIntakeForm';
 
 export async function GET(request: NextRequest) {
   const auth = await validateSuperAdmin(request);
@@ -78,6 +79,8 @@ export async function POST(request: NextRequest) {
         esRecommendationsEnabled: esRecommendationsEnabled !== false,
       },
     });
+    // Without it the agency can't submit intakes (app/api/intake/submit), as sign-up already provides.
+    await ensureCommercialGlForm(prisma, agency.id);
 
     return NextResponse.json({ agency }, { status: 201 });
   } catch (error) {

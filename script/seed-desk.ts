@@ -18,6 +18,7 @@ import { backfillTaskLists } from '../lib/desk/integrity';
 import { ensureDefaultPositions } from '../lib/desk/positions';
 import { applyPlanFigures } from '../lib/desk/plan-admin';
 import { applyClientPrices } from '../lib/desk/price-admin';
+import { addMissingCommercialGlForms } from '../lib/defaultIntakeForm';
 
 const list = (xs: string[]) => (xs.length ? xs.join(', ') : 'none (already present)');
 
@@ -41,6 +42,7 @@ const list = (xs: string[]) => (xs.length ? xs.join(', ') : 'none (already prese
   console.log(`Permissions added:       ${list(positions.permissionsAdded)}`);
   console.log(`Charge limits set:       ${list(positions.chargeLimits)}`);
   console.log(`Tasks repaired:          ${await backfillTaskLists(prisma)}`);
+  console.log(`Intake forms added:      ${list(await addMissingCommercialGlForms(prisma))}`);
 
   const rules = await prisma.taskRoutingRule.findMany({ include: { pod: { select: { code: true } } } });
   console.log('\nRouting:');
