@@ -55,6 +55,99 @@ body {
   }
 }
 
+/* ──────────────────────────────────────────────────────────────────────────
+   Signed-in screens (class "app-ui" on the app, Desk and Super Admin frames).
+   :where() keeps these at zero specificity, so any utility on an element
+   still wins: they are defaults and polish, never overrides.
+   ────────────────────────────────────────────────────────────────────────── */
+:where(.app-ui) {
+  font-feature-settings: "cv11", "ss01";
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* One visible focus ring for keyboard users, everywhere. */
+:where(.app-ui) :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid rgb(13 33 55 / 0.55);
+  outline-offset: 2px;
+}
+
+/* Smooth, quick state changes on anything clickable. */
+:where(.app-ui) :where(a, button, [role="button"], [role="tab"], summary) {
+  transition-property: color, background-color, border-color, box-shadow, opacity, transform;
+  transition-duration: 150ms;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Fields: calm hover and a brand focus halo. */
+:where(.app-ui) :where(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]), select, textarea) {
+  transition: border-color 150ms, box-shadow 150ms, background-color 150ms;
+}
+:where(.app-ui) :where(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]), select, textarea):hover:not(:disabled):not(:focus) {
+  border-color: rgb(148 163 184);
+}
+:where(.app-ui) :where(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]), select, textarea):focus {
+  outline: none;
+  border-color: #0D2137;
+  box-shadow: 0 0 0 4px rgb(13 33 55 / 0.10);
+}
+:where(.app-ui) :where(input[type="checkbox"], input[type="radio"]) {
+  accent-color: #0D2137;
+  cursor: pointer;
+}
+:where(.app-ui) ::placeholder {
+  color: rgb(148 163 184);
+}
+
+/* Tables: aligned figures and a quiet row hover. */
+:where(.app-ui) :where(table) {
+  font-variant-numeric: tabular-nums;
+}
+:where(.app-ui) :where(tbody tr) {
+  transition: background-color 120ms;
+}
+
+:where(.app-ui) ::selection {
+  background: rgb(0 230 167 / 0.28);
+}
+
+/* Slim scrollbars inside panels and tables. */
+:where(.app-ui) * {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(203 213 225) transparent;
+}
+
+/* The design system's select arrow (field.select). */
+.ui-select {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='%2364748b'%3E%3Cpath fill-rule='evenodd' d='M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z' clip-rule='evenodd'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.7rem center;
+  background-size: 1rem;
+}
+
+/* Skeleton loading placeholder. */
+.ui-skeleton {
+  background-color: rgb(241 245 249);
+  background-image: linear-gradient(90deg, rgb(241 245 249) 0px, rgb(248 250 252) 120px, rgb(241 245 249) 240px);
+  background-size: 800px 100%;
+  background-repeat: no-repeat;
+  animation: ui-shimmer 1.4s linear infinite;
+  border-radius: 6px;
+}
+@keyframes ui-shimmer {
+  0% { background-position: -400px 0; }
+  100% { background-position: 400px 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :where(.app-ui) *, :where(.app-ui) *::before, :where(.app-ui) *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
 @layer components {
 
   /* Brand Button - Primary */

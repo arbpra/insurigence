@@ -46,7 +46,7 @@ export function DeskShell({ area, access, identity, embedded = false, children }
   };
 
   return (
-    <div className={`flex ${embedded ? 'min-h-[calc(100vh-4rem)]' : 'min-h-screen'}`} style={{ backgroundColor: 'var(--brand-background, #f8fafc)' }}>
+    <div className={`app-ui flex ${embedded ? 'min-h-[calc(100vh-4rem)]' : 'min-h-screen'}`} style={{ backgroundColor: 'var(--brand-background, #f8fafc)' }}>
       {open && <div className="fixed inset-0 bg-black/20 z-40 lg:hidden" onClick={() => setOpen(false)} />}
 
       <aside

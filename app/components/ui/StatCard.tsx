@@ -1,114 +1,58 @@
 'use client';
 
+import type { ReactNode } from 'react';
+import { cn } from './cn';
+
 interface StatCardProps {
   label: string;
   value: number | string;
-  icon?: React.ReactNode;
+  icon?: ReactNode;
   trend?: {
     value: number;
     isPositive: boolean;
   };
   variant?: 'default' | 'standard' | 'es' | 'borderline' | 'accent';
+  /** A line under the value. */
+  note?: ReactNode;
   testId?: string;
   onClick?: () => void;
   active?: boolean;
 }
 
-export function StatCard({
-  label,
-  value,
-  icon,
-  trend,
-  variant = 'default',
-  testId,
-  onClick,
-  active,
-}: StatCardProps) {
-  const getVariantStyles = () => {
-    switch (variant) {
-      case 'standard':
-        return {
-          iconBg: 'var(--market-standard-bg)',
-          iconColor: 'var(--market-standard)',
-          valueColor: 'var(--market-standard)'
-        };
-      case 'es':
-        return {
-          iconBg: 'var(--market-es-bg)',
-          iconColor: 'var(--market-es)',
-          valueColor: 'var(--market-es)'
-        };
-      case 'borderline':
-        return {
-          iconBg: 'var(--market-borderline-bg)',
-          iconColor: 'var(--market-borderline)',
-          valueColor: 'var(--market-borderline)'
-        };
-      case 'accent':
-        return {
-          iconBg: '#E0F7F6',
-          iconColor: 'var(--brand-accent)',
-          valueColor: 'var(--brand-accent)'
-        };
-      default:
-        return {
-          iconBg: '#EBF0F5',
-          iconColor: 'var(--brand-primary)',
-          valueColor: 'var(--brand-primary)'
-        };
-    }
-  };
+const VARIANTS = {
+  default: { tile: 'bg-brand-navy/[0.06] text-brand-navy', value: 'text-slate-900', ring: 'ring-brand-navy/30' },
+  standard: { tile: 'bg-emerald-50 text-emerald-600', value: 'text-emerald-700', ring: 'ring-emerald-500/40' },
+  es: { tile: 'bg-amber-50 text-amber-600', value: 'text-amber-700', ring: 'ring-amber-500/40' },
+  borderline: { tile: 'bg-sky-50 text-sky-600', value: 'text-sky-700', ring: 'ring-sky-500/40' },
+  accent: { tile: 'bg-brand-mint/15 text-brand-mint-text', value: 'text-brand-mint-text', ring: 'ring-brand-mint/50' },
+} as const;
 
-  const styles = getVariantStyles();
-
-  return (
-    <div
-      className={`bg-white rounded-xl border-slate-200/80 p-4 shadow-sm ${onClick ? 'cursor-pointer transition-shadow hover:shadow-md' : ''}`}
-      data-testid={testId}
-      onClick={onClick}
-      role={onClick ? 'button' : undefined}
-      tabIndex={onClick ? 0 : undefined}
-      onKeyDown={onClick ? (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onClick(); } } : undefined}
-      style={{
-        borderTop: `4px solid ${styles.valueColor}`,
-        borderBottom: '1px solid #dee2e6',
-        borderLeft: '1px solid #dee2e6',
-        borderRight: '1px solid #dee2e6',
-        outline: active ? `2px solid ${styles.valueColor}` : undefined,
-        outlineOffset: active ? '1px' : undefined,
-      }}
-    >
-      <div className="flex items-start justify-between gap-4">
-        <div className="flex-1 min-w-0">
-          <p 
-            className="text-sm uppercase font-medium truncate"
-            style={{ color: 'var(--brand-text)' }}
-          >
-            {label}
-          </p>
-          <p 
-            className="text-2xl font-bold mt-1"
-            style={{ color: styles.valueColor }}
-          >
-            {value}
-          </p>
-          {trend && (
-            <p className={`text-xs mt-1 font-medium ${trend.isPositive ? 'text-emerald-600' : 'text-red-600'}`}>
-              {trend.isPositive ? '+' : ''}{trend.value}% from last month
-            </p>
-          )}
-        </div>
-        {icon && (
-          <div 
-            className="w-10 h-10 rounded-lg flex items-center justify-center flex-shrink-0"
-            style={{ backgroundColor: styles.iconBg }}
-          >
-            <div style={{ color: styles.iconColor }}>
-              {icon}
-            </div>
-          </div>
+export function StatCard({ label, value, icon, trend, variant = 'default', note, testId, onClick, active }: StatCardProps) {
+  const v = VARIANTS[variant];
+  const body = (
+    <span className="flex items-start justify-between gap-4">
+      <span className="block min-w-0 flex-1">
+        <span className="block truncate text-sm font-medium text-slate-500">{label}</span>
+        <span className={cn('block mt-2 text-[1.75rem] font-semibold leading-none tracking-tight tabular-nums', v.value)}>{value}</span>
+        {trend && (
+          <span className={cn('block mt-2 inline-flex items-center gap-1 text-xs font-medium', trend.isPositive ? 'text-emerald-600' : 'text-red-600')}>
+            {trend.isPositive ? '▲' : '▼'} {trend.isPositive ? '+' : ''}{trend.value}% <span className="font-normal text-slate-500">from last month</span>
+          </span>
         )}
-      </div>
-    </div>
+        {note && <span className="block mt-2 text-xs text-slate-500">{note}</span>}
+      </span>
+      {icon && <span className={cn('flex h-10 w-10 shrink-0 items-center justify-center rounded-xl [&_svg]:h-5 [&_svg]:w-5', v.tile)}>{icon}</span>}
+    </span>
   );
+
+  const frame = cn(
+    'block w-full rounded-xl border border-slate-200/80 bg-white p-5 text-left shadow-card',
+    onClick && 'cursor-pointer transition-[box-shadow,transform,border-color] duration-200 ease-out-soft hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-card-hover',
+    active && cn('ring-2', v.ring),
+  );
+
+  if (onClick) {
+    return <button type="button" className={frame} data-testid={testId} onClick={onClick} aria-pressed={active ?? undefined}>{body}</button>;
+  }
+  return <div className={frame} data-testid={testId}>{body}</div>;
 }

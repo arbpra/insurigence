@@ -80,12 +80,30 @@ export default {
           foreground: "hsl(var(--sidebar-accent-foreground) / <alpha-value>)",
           border: "var(--sidebar-accent-border)"
         },
+        // Insurigence brand, as fixed values so opacity modifiers work
+        // (ring-brand-navy/15, bg-brand-mint/10). Same as --brand-* in globals.css.
+        brand: {
+          navy: "#0D2137",
+          "navy-hover": "#16304D",
+          mint: "#00E6A7",
+          "mint-hover": "#00C992",
+          "mint-text": "#00805F",
+          canvas: "#F5F7FA",
+        },
         status: {
           online: "rgb(34 197 94)",
           away: "rgb(245 158 11)",
           busy: "rgb(239 68 68)",
           offline: "rgb(156 163 175)",
         },
+      },
+      boxShadow: {
+        xs: "0 1px 2px 0 rgb(15 23 42 / 0.05)",
+        card: "0 1px 2px 0 rgb(15 23 42 / 0.04), 0 1px 3px 0 rgb(15 23 42 / 0.04)",
+        "card-hover": "0 2px 4px -1px rgb(15 23 42 / 0.06), 0 8px 16px -4px rgb(15 23 42 / 0.08)",
+        pop: "0 4px 6px -2px rgb(15 23 42 / 0.05), 0 16px 32px -8px rgb(15 23 42 / 0.14)",
+        modal: "0 24px 64px -12px rgb(15 23 42 / 0.28)",
+        "inset-hairline": "inset 0 0 0 1px rgb(15 23 42 / 0.06)",
       },
       fontFamily: {
         sans: ["var(--font-sans)"],
@@ -105,6 +123,9 @@ export default {
       animation: {
         "accordion-down": "accordion-down 0.2s ease-out",
         "accordion-up": "accordion-up 0.2s ease-out",
+      },
+      transitionTimingFunction: {
+        "out-soft": "cubic-bezier(0.22, 1, 0.36, 1)",
       },
     },
   },

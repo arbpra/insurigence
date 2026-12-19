@@ -1,10 +1,22 @@
 'use client';
 
+import { useMemo, useState, type ReactNode } from 'react';
+import { cn } from './cn';
+import { table } from './styles';
+import { EmptyState } from './EmptyState';
+import { TableSkeleton } from './Skeleton';
+import { TableFrame, THead, Th, type SortDirection } from './Table';
+
 interface Column<T> {
   key: string;
   header: string;
-  render?: (item: T) => React.ReactNode;
+  render?: (item: T) => ReactNode;
   className?: string;
+  /** Makes the column sortable by this value. */
+  sortValue?: (item: T) => string | number | Date | null | undefined;
+  align?: 'left' | 'right' | 'center';
+  /** Left out of the phone card view (e.g. a duplicate or an actions column). */
+  hideOnMobile?: boolean;
 }
 
 interface DataTableProps<T> {
@@ -13,8 +25,25 @@ interface DataTableProps<T> {
   keyExtractor: (item: T) => string;
   onRowClick?: (item: T) => void;
   emptyMessage?: string;
+  /** A line under the empty message, and an optional button. */
+  emptyDescription?: ReactNode;
+  emptyAction?: ReactNode;
   isLoading?: boolean;
   testId?: string;
+  /** Show rows as cards on phones instead of a sideways-scrolling table. */
+  mobileCards?: boolean;
+}
+
+const cellValue = <T,>(item: T, column: Column<T>): ReactNode =>
+  column.render ? column.render(item) : String((item as Record<string, unknown>)[column.key] ?? '');
+
+function compare(a: unknown, b: unknown): number {
+  if (a == null && b == null) return 0;
+  if (a == null) return 1;
+  if (b == null) return -1;
+  if (a instanceof Date && b instanceof Date) return a.getTime() - b.getTime();
+  if (typeof a === 'number' && typeof b === 'number') return a - b;
+  return String(a).localeCompare(String(b), undefined, { numeric: true, sensitivity: 'base' });
 }
 
 export function DataTable<T>({
@@ -23,87 +52,105 @@ export function DataTable<T>({
   keyExtractor,
   onRowClick,
   emptyMessage = 'No data available',
+  emptyDescription,
+  emptyAction,
   isLoading = false,
-  testId
+  testId,
+  mobileCards = false,
 }: DataTableProps<T>) {
-  if (isLoading) {
-    return (
-      <div className="bg-white rounded-xl border border-slate-200/80 overflow-hidden">
-        <div className="animate-pulse">
-          <div className="h-12 bg-slate-50 border-b border-slate-200" />
-          {[...Array(5)].map((_, i) => (
-            <div key={i} className="h-16 border-b border-slate-100 flex items-center px-4 gap-4">
-              <div className="h-4 bg-slate-100 rounded w-1/4" />
-              <div className="h-4 bg-slate-100 rounded w-1/6" />
-              <div className="h-4 bg-slate-100 rounded w-1/5" />
-              <div className="h-4 bg-slate-100 rounded w-1/6" />
-            </div>
-          ))}
-        </div>
-      </div>
-    );
-  }
+  const [sort, setSort] = useState<{ key: string; dir: Exclude<SortDirection, null> } | null>(null);
+
+  const rows = useMemo(() => {
+    if (!sort) return data;
+    const column = columns.find((c) => c.key === sort.key);
+    if (!column?.sortValue) return data;
+    const get = column.sortValue;
+    const sorted = [...data].sort((a, b) => compare(get(a), get(b)));
+    return sort.dir === 'desc' ? sorted.reverse() : sorted;
+  }, [data, columns, sort]);
+
+  if (isLoading) return <TableSkeleton columns={Math.min(columns.length, 5)} />;
 
   if (data.length === 0) {
     return (
-      <div className="bg-white rounded-xl border border-slate-200/80 p-12 text-center">
-        <div className="w-16 h-16 rounded-full bg-slate-100 mx-auto mb-4 flex items-center justify-center">
-          <svg className="w-8 h-8 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-          </svg>
-        </div>
-        <p className="text-slate-500 text-sm">{emptyMessage}</p>
+      <div className={table.frame}>
+        <EmptyState title={emptyMessage} description={emptyDescription} action={emptyAction} />
       </div>
     );
   }
 
+  const toggle = (key: string) =>
+    setSort((s) => (!s || s.key !== key ? { key, dir: 'asc' } : s.dir === 'asc' ? { key, dir: 'desc' } : null));
+  const open = (item: T) => onRowClick?.(item);
+  const keyOpen = (e: React.KeyboardEvent, item: T) => {
+    if (onRowClick && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); open(item); }
+  };
+
   return (
-    <div 
-      className="bg-white rounded-xl border border-slate-200/80 overflow-hidden shadow-sm"
-      data-testid={testId}
-    >
-      <div className="overflow-x-auto">
-        <table className="w-full">
-          <thead>
-            <tr className="bg-gray-50 border-b border-gray-200" style={{ backgroundColor: 'rgb(92, 104, 124)'}}>
+    <div data-testid={testId}>
+      <TableFrame className={cn(mobileCards && 'hidden sm:block')}>
+        <table className={table.table}>
+          <THead>
+            <tr>
               {columns.map((column) => (
-                <th
+                <Th
                   key={column.key}
-                  className={`px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-500 ${column.className || ''}`}
-                  style={{color:'#fff'}}
+                  align={column.align}
+                  className={column.className}
+                  sort={sort?.key === column.key ? sort.dir : null}
+                  onSort={column.sortValue ? () => toggle(column.key) : undefined}
                 >
                   {column.header}
-                </th>
+                </Th>
               ))}
             </tr>
-          </thead>
-          <tbody className="divide-y divide-gray-200">
-            {data.map((item) => (
+          </THead>
+          <tbody>
+            {rows.map((item) => (
               <tr
                 key={keyExtractor(item)}
-                onClick={() => onRowClick?.(item)}
-                className={`
-                  transition-colors
-                  ${onRowClick ? 'cursor-pointer hover:bg-slate-50' : ''}
-                `}
+                onClick={() => open(item)}
+                onKeyDown={(e) => keyOpen(e, item)}
+                tabIndex={onRowClick ? 0 : undefined}
+                className={onRowClick ? table.rowClickable : table.row}
                 data-testid={`table-row-${keyExtractor(item)}`}
               >
                 {columns.map((column) => (
                   <td
                     key={column.key}
-                    className={`px-4 py-4 text-sm ${column.className || ''}`}
+                    className={cn(table.td, column.align === 'right' && 'text-right', column.align === 'center' && 'text-center', column.className)}
                   >
-                    {column.render 
-                      ? column.render(item) 
-                      : String((item as Record<string, unknown>)[column.key] || '')
-                    }
+                    {cellValue(item, column)}
                   </td>
                 ))}
               </tr>
             ))}
           </tbody>
         </table>
-      </div>
+      </TableFrame>
+
+      {mobileCards && (
+        <ul className="grid gap-3 sm:hidden" aria-label="Rows">
+          {rows.map((item) => (
+            <li
+              key={keyExtractor(item)}
+              onClick={() => open(item)}
+              onKeyDown={(e) => keyOpen(e, item)}
+              tabIndex={onRowClick ? 0 : undefined}
+              className={cn('rounded-xl border border-slate-200/80 bg-white p-4 shadow-card', onRowClick && 'cursor-pointer active:bg-slate-50')}
+            >
+              <dl className="grid grid-cols-[minmax(0,7rem)_1fr] gap-x-3 gap-y-2 text-sm">
+                {columns.filter((c) => !c.hideOnMobile).map((column) => (
+                  <div key={column.key} className="contents">
+                    <dt className="text-xs font-medium uppercase tracking-[0.06em] text-slate-500 pt-0.5">{column.header}</dt>
+                    <dd className="min-w-0 break-words text-slate-800">{cellValue(item, column)}</dd>
+                  </div>
+                ))}
+              </dl>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }

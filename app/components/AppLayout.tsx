@@ -111,7 +111,7 @@ export function AppLayout({ children, userRole: propUserRole }: AppLayoutProps) 
   };
 
   return (
-    <div className="min-h-screen flex" style={{ backgroundColor: 'var(--brand-background)' }}>
+    <div className="app-ui min-h-screen flex" style={{ backgroundColor: 'var(--brand-background)' }}>
       {sidebarOpen && (
         <div 
           className="fixed inset-0 bg-black/20 z-40 lg:hidden"
