@@ -18,7 +18,7 @@ import { prisma } from '../lib/prisma';
 import { createSession } from '../lib/auth';
 import { DeskAccessError, resolveDeskScope } from '../lib/desk/access';
 import { managerDashboard } from '../lib/desk/manager-dashboard';
-import { daysLeftLabel, lateBy, parseRenewalWindow } from '../lib/desk/dashboard-view';
+import { daysLeftLabel, lateBy, parseRenewalWindow, sentAgo } from '../lib/desk/dashboard-view';
 import { GET as dashboardRoute } from '../app/api/desk/dashboard/route';
 
 let pass = 0, fail = 0;
@@ -64,6 +64,9 @@ function pureLogic() {
   const now = new Date('2026-11-10T12:00:00Z');
   ok('how late', lateBy('2026-11-10T11:15:00Z', now) === '45 min' && lateBy('2026-11-10T09:00:00Z', now) === '3 h' && lateBy('2026-11-07T12:00:00Z', now) === '3 days');
   ok('never "late" by a negative amount', lateBy('2026-11-10T13:00:00Z', now) === '0 min');
+  ok('how long ago a request was sent', sentAgo('2026-11-10T11:59:40Z', now) === 'just now' && sentAgo('2026-11-10T11:59:00Z', now) === '1 minute ago'
+    && sentAgo('2026-11-10T11:35:00Z', now) === '25 minutes ago' && sentAgo('2026-11-10T11:00:00Z', now) === '1 hour ago' && sentAgo('2026-11-10T09:00:00Z', now) === '3 hours ago'
+    && sentAgo('2026-11-09T12:00:00Z', now) === '1 day ago' && sentAgo('2026-11-07T11:00:00Z', now) === '3 days ago' && sentAgo('2026-11-10T13:00:00Z', now) === 'just now');
 }
 
 (async () => {
@@ -196,13 +199,41 @@ function pureLogic() {
     ok('a VA: 404', (await dashboardRoute(req('/api/desk/dashboard', tVa))).status === 404);
     ok('signed out: 401', (await dashboardRoute(req('/api/desk/dashboard'))).status === 401);
 
+    console.log('New requests (UAT, 19 December)');
+    {
+      // Never assigned at all: no assigneeId field, as an agency's request arrives.
+      const fromAgency = await mk(A.id, 'sent by the agency', { status: 'NEW', assigneeId: undefined, source: 'AGENCY', createdById: agencyAdmin.id, priority: 'URGENT', createdAt: hours(-1) });
+      const automatic = await mk(A.id, 'opened automatically', { status: 'NEW', assigneeId: null, source: 'SYSTEM', createdAt: hours(-3) });
+      await mk(A.id, 'picked up', { status: 'ASSIGNED', createdAt: hours(-0.5) });
+      await mk(A.id, 'new but someone holds it', { status: 'NEW', createdAt: hours(-0.6) });
+      await mk(A.id, 'a subtask, new', { status: 'NEW', assigneeId: null, parentTaskId: renewal10.id, createdAt: hours(-0.2) });
+      await mk(A.id, 'cancelled before pickup', { status: 'CANCELLED', assigneeId: null, cancelledAt: hours(-0.1), createdAt: hours(-0.3) });
+      const others = await mk(C.id, 'someone else\'s, new', { status: 'NEW', assigneeId: null, createdAt: hours(-0.4) });
+      await mk(D.id, 'Desk off, new', { status: 'NEW', assigneeId: null, createdAt: hours(-0.4) });
+      const n = await managerDashboard(prisma, sAm);
+      ok('counted: new and nobody on it, their agencies only, not subtasks', n.counts.new === 3, String(n.counts.new));
+      ok('listed newest first', n.fresh.map((t) => t.id).join() === [fromAgency.id, automatic.id, unrouted.id].join(), n.fresh.map((t) => t.title).join(' | '));
+      const [f1, f2, f3] = n.fresh;
+      ok('with who sent it: the agency person', f1.sentBy === `${TAG}admin` && f1.fromAgency && f1.priority === 'URGENT' && f1.pod === `${TAG} Pod` && f1.agency.id === A.id && f1.typeLabel === 'COI');
+      ok('…or that the Desk opened it', f2.sentBy === 'Opened automatically' && !f2.fromAgency);
+      ok('…and one not routed yet shows no pod', f3.pod === null && f3.sentBy === null);
+      ok('the other AM sees theirs, not these', (await managerDashboard(prisma, sOther)).fresh.map((t) => t.id).join() === others.id);
+      const ops_ = await managerDashboard(prisma, sOps);
+      ok('an Operations Manager sees every Desk agency\'s, not a Desk-off one', [fromAgency.id, automatic.id, others.id].every((id) => ops_.fresh.some((t) => t.id === id)) && !JSON.stringify(ops_.fresh).includes('Desk off, new'));
+      await prisma.task.update({ where: { id: fromAgency.id }, data: { assigneeId: va.id, status: 'ASSIGNED' } });
+      ok('picked up: off the list', !(await managerDashboard(prisma, sAm)).fresh.some((t) => t.id === fromAgency.id));
+      const routed = await (await dashboardRoute(req('/api/desk/dashboard', tAm))).json() as Json;
+      ok('the real route sends them', routed.counts.new === 2 && routed.fresh.length === 2);
+    }
+
     console.log('The screens');
     const page = read('app/(desk)/desk-ops/page.tsx');
     ok('a VA gets their own overview, managers the dashboard', page.includes("access.scope.kind === 'VA'") && page.includes('<VaOverview />') && page.includes('<ManagerDashboard'));
     const va_ = read('app/components/desk/dashboard/VaOverview.tsx');
     ok('the VA overview reads only the queue\'s own counts', va_.includes("'/api/desk/queue'") && !va_.includes('/api/desk/dashboard'));
     const dash = read('app/components/desk/dashboard/ManagerDashboard.tsx');
-    ok('requests open in the workspace', (dash.match(/href=\{`\/desk-ops\/tasks\/\$\{/g) ?? []).length === 3);
+    ok('requests open in the workspace', (dash.match(/href=\{`\/desk-ops\/tasks\/\$\{/g) ?? []).length === 4);
+    ok('new requests: a tile and a list, with an empty message', dash.includes("key: 'new', label: 'New requests'") && dash.includes('data-testid="desk-dash-new"') && dash.includes('No new requests: everything sent in has been picked up.'));
     ok('says targets are internal', dash.includes('Due dates here are internal targets. Agencies never see them.'));
     ok('the renewal window is kept in the address', dash.includes("days === 60 ? '/desk-ops' : `/desk-ops?renewals=${days}`"));
   } catch (err) {

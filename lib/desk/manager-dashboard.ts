@@ -1,5 +1,6 @@
 /**
- * The Account Manager's overview (also an Operations Manager's): open work,
+ * The Account Manager's overview (also an Operations Manager's): new requests
+ * nobody has picked up yet, open work,
  * what is overdue or due soon, what needs a manager's review, each agency at
  * a glance, and the policies coming up for renewal.
  *
@@ -12,8 +13,8 @@ import { can, DeskAccessError, policyWhere, taskWhere, type DeskScope, type Guar
 import { recordAudit } from './audit';
 import { TASK_TYPE_LABELS } from './service-levels';
 import { STATUS_LABELS } from './task-statuses';
-import { CLOSED_STATUSES, UNROUTED } from './task-filters';
-import { DUE_SOON_HOURS, RENEWAL_WINDOWS, REVIEW_LIMIT, OVERDUE_LIMIT, RENEWAL_LIMIT, AGENCY_LIMIT, type ReviewReason } from './dashboard-view';
+import { CLOSED_STATUSES, TOP_LEVEL, UNASSIGNED, UNROUTED } from './task-filters';
+import { DUE_SOON_HOURS, RENEWAL_WINDOWS, NEW_LIMIT, REVIEW_LIMIT, OVERDUE_LIMIT, RENEWAL_LIMIT, AGENCY_LIMIT, type ReviewReason } from './dashboard-view';
 
 type Db = PrismaClient;
 
@@ -63,6 +64,8 @@ export function workFilters(scope: DeskScope, now: Date, renewalDays = 60) {
     overdue: { AND: [visible, OPEN, NOT_WAITING, { dueAt: { lt: now } }] } as Prisma.TaskWhereInput,
     dueSoon: { AND: [visible, OPEN, NOT_WAITING, { dueAt: { gte: now, lt: soon } }] } as Prisma.TaskWhereInput,
     waiting: { AND: [visible, { status: 'WAITING_ON_AGENCY' }] } as Prisma.TaskWhereInput,
+    /** UAT (19 December): requests sent in that nobody has picked up yet. Subtasks are the team's own. */
+    fresh: { AND: [visible, { status: 'NEW' }, UNASSIGNED, TOP_LEVEL] } as Prisma.TaskWhereInput,
     review: { AND: [visible, OPEN, NEEDS_REVIEW] } as Prisma.TaskWhereInput,
     unrouted: { AND: [visible, OPEN, UNROUTED] } as Prisma.TaskWhereInput,
     renewals: {
@@ -95,6 +98,24 @@ export async function managerDashboard(db: Db, scope: DeskScope, opts: { renewal
   const reviewWhere = f.review;
   const unroutedWhere = f.unrouted;
   const renewalWhere = f.renewals;
+  const freshWhere = f.fresh;
+
+  const [newN, newRows] = await Promise.all([
+    db.task.count({ where: freshWhere }),
+    db.task.findMany({
+      where: freshWhere,
+      select: {
+        id: true, reference: true, type: true, title: true, priority: true, source: true, createdById: true, createdAt: true, dueAt: true,
+        agency: { select: { id: true, name: true } }, pod: { select: { name: true } },
+      },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: NEW_LIMIT,
+    }),
+  ]);
+  const senders = new Map((await db.user.findMany({
+    where: { id: { in: [...new Set(newRows.map((t) => t.createdById).filter((id): id is string => !!id))] } },
+    select: { id: true, firstName: true, lastName: true, email: true },
+  })).map((u) => [u.id, nameOf(u)]));
 
   const [
     agencies, openN, overdueN, dueSoonN, waitingN, reviewN, unroutedN,
@@ -144,8 +165,15 @@ export async function managerDashboard(db: Db, scope: DeskScope, opts: { renewal
     renewalDays: days,
     /** Whether each agency's name links to its page. */
     opensAgencies: can(scope, 'accounts.view'),
-    counts: { open: openN, overdue: overdueN, dueSoon: dueSoonN, waitingOnAgency: waitingN, review: reviewN, unrouted: unroutedN, renewals: renewalN, agencies: agencies.length },
+    counts: { new: newN, open: openN, overdue: overdueN, dueSoon: dueSoonN, waitingOnAgency: waitingN, review: reviewN, unrouted: unroutedN, renewals: renewalN, agencies: agencies.length },
     agencies: agencyRows.slice(0, AGENCY_LIMIT),
+    fresh: newRows.map((t) => ({
+      id: t.id, reference: t.reference, title: t.title, typeLabel: TASK_TYPE_LABELS[t.type], agency: t.agency, pod: t.pod?.name ?? null,
+      priority: t.priority, createdAt: t.createdAt, dueAt: t.dueAt,
+      // Who sent it: the agency person, or how the Desk opened it.
+      sentBy: t.source === 'SYSTEM' ? 'Opened automatically' : (t.createdById ? senders.get(t.createdById) ?? 'Former user' : null),
+      fromAgency: t.source === 'AGENCY',
+    })),
     review: reviewRows.map((t) => {
       const reasons: ReviewReason[] = [];
       if (t.escalated) reasons.push('ESCALATED');

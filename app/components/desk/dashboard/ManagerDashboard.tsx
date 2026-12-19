@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { dayLabel } from '@/lib/desk/account-form';
 import {
-  DUE_SOON_HOURS, OVERDUE_LIMIT, RENEWAL_WINDOWS, REVIEW_REASON_LABELS, daysLeftLabel, lateBy,
+  DUE_SOON_HOURS, OVERDUE_LIMIT, RENEWAL_WINDOWS, REVIEW_REASON_LABELS, daysLeftLabel, lateBy, sentAgo,
   type RenewalWindow, type ReviewReason,
 } from '@/lib/desk/dashboard-view';
 
@@ -12,8 +12,12 @@ type Ref = { id: string; name: string };
 interface Dashboard {
   renewalDays: RenewalWindow;
   opensAgencies: boolean;
-  counts: { open: number; overdue: number; dueSoon: number; waitingOnAgency: number; review: number; unrouted: number; renewals: number; agencies: number };
+  counts: { new: number; open: number; overdue: number; dueSoon: number; waitingOnAgency: number; review: number; unrouted: number; renewals: number; agencies: number };
   agencies: (Ref & { open: number; overdue: number; waitingOnAgency: number; review: number; renewals: number })[];
+  fresh: {
+    id: string; reference: number; title: string; typeLabel: string; agency: Ref; pod: string | null; priority: string;
+    createdAt: string; dueAt: string | null; sentBy: string | null; fromAgency: boolean;
+  }[];
   review: { id: string; reference: number; title: string; typeLabel: string; statusLabel: string; agency: Ref; reasons: ReviewReason[]; escalationReason: string | null; createdAt: string }[];
   overdue: { id: string; reference: number; title: string; typeLabel: string; statusLabel: string; agency: Ref; assignee: string | null; dueAt: string }[];
   renewals: {
@@ -31,6 +35,11 @@ const REASON_BADGE: Record<ReviewReason, string> = {
   ESCALATED: 'bg-red-100 text-red-800',
   QA: 'bg-violet-100 text-violet-800',
   UNROUTED: 'bg-slate-100 text-slate-700',
+};
+
+const PRIORITY_BADGE: Record<string, [string, string]> = {
+  URGENT: ['Urgent', 'bg-red-100 text-red-800'],
+  HIGH: ['High priority', 'bg-amber-100 text-amber-800'],
 };
 
 const shown = (rows: number, total: number, what: string) =>
@@ -82,6 +91,7 @@ export function ManagerDashboard({ initialWindow }: { initialWindow: RenewalWind
   const c = data.counts;
 
   const tiles: { key: string; label: string; value: number; note: string; tone?: string; href?: string }[] = [
+    { key: 'new', label: 'New requests', value: c.new, note: 'not picked up yet', tone: c.new ? 'text-sky-700' : undefined },
     { key: 'open', label: 'Open requests', value: c.open, note: `across ${c.agencies} ${c.agencies === 1 ? 'agency' : 'agencies'}` },
     { key: 'overdue', label: 'Overdue', value: c.overdue, note: 'past the internal target', tone: c.overdue ? 'text-red-700' : undefined },
     { key: 'soon', label: 'Due soon', value: c.dueSoon, note: `within ${DUE_SOON_HOURS} hours`, tone: c.dueSoon ? 'text-amber-700' : undefined },
@@ -98,7 +108,7 @@ export function ManagerDashboard({ initialWindow }: { initialWindow: RenewalWind
       </div>
       {error && <p className="text-sm text-red-600 mb-4" role="alert">{error}</p>}
 
-      <div className="grid gap-3 grid-cols-2 lg:grid-cols-6 mb-5" data-testid="desk-dash-tiles">
+      <div className="grid gap-3 grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 mb-5" data-testid="desk-dash-tiles">
         {tiles.map((t) => (
           <div key={t.key} className={CARD} data-testid={`desk-dash-tile-${t.key}`}>
             <p className="text-sm text-slate-500">{t.label}</p>
@@ -107,6 +117,32 @@ export function ManagerDashboard({ initialWindow }: { initialWindow: RenewalWind
           </div>
         ))}
       </div>
+
+      <section className={`${CARD} mb-4`} data-testid="desk-dash-new">
+        <h2 className={`${H2} mb-1`}>New requests</h2>
+        <p className="text-xs text-slate-500 mb-3">Sent in and not picked up yet, newest first. They are also in each pod&apos;s queue.</p>
+        {data.fresh.length === 0 ? <p className="text-sm text-slate-500" data-testid="desk-dash-new-none">No new requests: everything sent in has been picked up.</p> : (
+          <ul className="grid gap-2 list-none p-0">
+            {data.fresh.map((t) => (
+              <li key={t.id} className="border border-slate-200 rounded-lg p-3 min-w-0" data-testid="desk-dash-new-item">
+                <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+                  <Link href={`/desk-ops/tasks/${t.id}`} className="font-medium hover:underline break-words" style={{ color: ACCENT }} data-testid="desk-dash-new-open">
+                    <span className="text-slate-400 mr-1">#{t.reference}</span>{t.title}
+                  </Link>
+                  {PRIORITY_BADGE[t.priority] && <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${PRIORITY_BADGE[t.priority][1]}`} data-testid="desk-dash-new-priority">{PRIORITY_BADGE[t.priority][0]}</span>}
+                </div>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  {t.agency.name} · {t.typeLabel} · {t.pod ?? 'Not routed to a pod'}
+                </p>
+                <p className="text-xs text-slate-500 mt-0.5" data-testid="desk-dash-new-sent">
+                  {t.sentBy ? `${t.fromAgency ? 'Sent by' : 'By'} ${t.sentBy}, ` : 'Sent '}{sentAgo(t.createdAt, now)}
+                </p>
+              </li>
+            ))}
+          </ul>
+        )}
+        {shown(data.fresh.length, c.new, 'new requests')}
+      </section>
 
       <div className="grid gap-4 lg:grid-cols-2 mb-4">
         <section className={CARD} data-testid="desk-dash-review">

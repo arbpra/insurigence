@@ -8,6 +8,7 @@ export const RENEWAL_WINDOWS = [30, 60, 90] as const;
 export type RenewalWindow = (typeof RENEWAL_WINDOWS)[number];
 
 /** How many rows each list shows; every list also gets its true total. */
+export const NEW_LIMIT = 25;
 export const REVIEW_LIMIT = 25;
 export const OVERDUE_LIMIT = 10;
 export const RENEWAL_LIMIT = 50;
@@ -41,4 +42,15 @@ export function lateBy(dueAt: string | Date, now: Date): string {
   const hours = Math.floor(minutes / 60);
   if (hours < 48) return `${hours} h`;
   return `${Math.floor(hours / 24)} days`;
+}
+
+/** How long ago a request was sent: "just now", "25 minutes ago", "3 hours ago", "2 days ago". */
+export function sentAgo(at: string | Date, now: Date): string {
+  const minutes = Math.max(0, Math.floor((now.getTime() - new Date(at).getTime()) / 60_000));
+  if (minutes < 1) return 'just now';
+  const plural = (n: number, unit: string) => `${n} ${unit}${n === 1 ? '' : 's'} ago`;
+  if (minutes < 60) return plural(minutes, 'minute');
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return plural(hours, 'hour');
+  return plural(Math.floor(hours / 24), 'day');
 }
