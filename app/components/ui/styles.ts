@@ -90,7 +90,7 @@ export const surface = {
   /** Notice boxes. */
   info: 'rounded-lg border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900',
   warning: 'rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900',
-  danger: 'rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800',
+  danger: 'rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800',
   success: 'rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900',
 } as const;
 
@@ -117,7 +117,8 @@ const TONES: Record<Tone, string> = {
   mint: 'bg-brand-mint/15 text-brand-mint-text ring-brand-mint/30',
   green: 'bg-emerald-50 text-emerald-700 ring-emerald-600/20',
   amber: 'bg-amber-50 text-amber-800 ring-amber-600/20',
-  red: 'bg-red-50 text-red-700 ring-red-600/20',
+  // Rose, not red: globals.css repaints .bg-red-50.text-red-700 as a solid pill.
+  red: 'bg-rose-50 text-rose-700 ring-rose-600/20',
   blue: 'bg-blue-50 text-blue-700 ring-blue-600/20',
   violet: 'bg-violet-50 text-violet-700 ring-violet-600/20',
   sky: 'bg-sky-50 text-sky-800 ring-sky-600/20',
@@ -125,7 +126,7 @@ const TONES: Record<Tone, string> = {
 
 const DOTS: Record<Tone, string> = {
   neutral: 'bg-slate-400', navy: 'bg-brand-navy', mint: 'bg-brand-mint', green: 'bg-emerald-500', amber: 'bg-amber-500',
-  red: 'bg-red-500', blue: 'bg-blue-500', violet: 'bg-violet-500', sky: 'bg-sky-500',
+  red: 'bg-rose-500', blue: 'bg-blue-500', violet: 'bg-violet-500', sky: 'bg-sky-500',
 };
 
 /** An elegant pill: subtle fill, hairline ring, readable text. */

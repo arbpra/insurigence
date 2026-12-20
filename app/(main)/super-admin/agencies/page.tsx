@@ -4,10 +4,11 @@ import { useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { useAdminAuth } from '../layout';
-import { 
-  Building2, Plus, ArrowLeft, Users, FileText, CheckCircle, PauseCircle,
-  Search, AlertCircle, Clock, X
-} from 'lucide-react';
+import { Building2, Plus, CheckCircle, PauseCircle, AlertCircle, Clock, ChevronRight } from 'lucide-react';
+import {
+  Button, EmptyState, Field, Input, Modal, SearchInput, Select, TableSkeleton,
+  badgeClass, cn, field, surface, table, text, type Tone,
+} from '@/components/ui';
 
 interface Agency {
   id: string;
@@ -43,26 +44,22 @@ const tierLabels: Record<string, string> = {
   MULTI_LOCATION: 'Multi-Location',
 };
 
-// These are badge fills carrying white text, so each must be dark enough to
-// read against. The brand mint (#00E6A7) is not — white on it is ~1.6:1 — so
-// GROWTH uses the darkened accent instead.
-const tierColors: Record<string, string> = {
-  SOLO: '#6B7280',
-  GROWTH: '#00805F',
-  MULTI_LOCATION: '#0D2137',
+const tierTones: Record<string, Tone> = {
+  SOLO: 'neutral',
+  GROWTH: 'mint',
+  MULTI_LOCATION: 'navy',
 };
 
 function HealthBadge({ badge }: { badge: 'green' | 'yellow' | 'red' }) {
-  const config = {
-    green: { bg: 'bg-green-100', text: 'text-green-700', icon: CheckCircle, label: 'Healthy' },
-    yellow: { bg: 'bg-amber-100', text: 'text-amber-700', icon: AlertCircle, label: 'Attention' },
-    red: { bg: 'bg-red-100', text: 'text-red-700', icon: AlertCircle, label: 'At Risk' },
+  const config: Record<typeof badge, { tone: Tone; icon: typeof CheckCircle; label: string }> = {
+    green: { tone: 'green', icon: CheckCircle, label: 'Healthy' },
+    yellow: { tone: 'amber', icon: AlertCircle, label: 'Attention' },
+    red: { tone: 'red', icon: AlertCircle, label: 'At Risk' },
   };
-  const { bg, text, icon: Icon, label } = config[badge];
-  
+  const { tone, icon: Icon, label } = config[badge];
   return (
-    <span className={`inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium ${bg} ${text}`}>
-      <Icon className="w-3 h-3" />
+    <span className={badgeClass(tone)}>
+      <Icon className="h-3 w-3" aria-hidden="true" />
       {label}
     </span>
   );
@@ -173,292 +170,196 @@ export default function AgenciesPage() {
     return date.toLocaleDateString();
   };
 
-  if (isLoading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center" style={{ backgroundColor: '#F5F7FA' }}>
-        <div className="text-gray-500">Loading agencies...</div>
-      </div>
-    );
-  }
+  const filtersOn = !!(searchTerm || statusFilter || tierFilter || healthFilter);
+  const clearFilters = () => { setSearchTerm(''); setStatusFilter(''); setTierFilter(''); setHealthFilter(''); };
+  const filterSelect = cn(field.select, 'h-9 w-auto min-w-[9rem]');
 
   return (
-    <div className="min-h-screen" style={{ backgroundColor: '#F5F7FA' }}>
-      <header className="bg-white border-b border-gray-200">
-        <div className="max-w-7xl mx-auto px-4 py-4">
-          <Link 
-            href="/super-admin" 
-            className="inline-flex items-center gap-2 text-sm text-gray-500 hover:text-gray-700 mb-2"
-            data-testid="link-back"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            Back to Dashboard
-          </Link>
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <div 
-                className="w-10 h-10 rounded-lg flex items-center justify-center"
-                style={{ backgroundColor: '#0D2137' }}
-              >
-                <Building2 className="w-5 h-5 text-white" />
-              </div>
-              <div>
-                <h1 className="text-xl font-bold mb-1" style={{ color: '#0D2137' }}>Agencies</h1>
-                <p className="text-2sm text-600">{agencies.length} total agencies</p>
-              </div>
+    <div className="min-h-screen">
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 lg:py-10">
+        <nav aria-label="Breadcrumb" className="mb-3 text-sm text-slate-500">
+          <Link href="/super-admin" className="hover:text-slate-900 hover:underline underline-offset-4" data-testid="link-back">Super Admin</Link>
+          <ChevronRight className="mx-1.5 inline h-3.5 w-3.5 text-slate-300" aria-hidden="true" />
+          <span className="font-medium text-slate-700" aria-current="page">Agencies</span>
+        </nav>
+        <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+          <div className="flex items-center gap-4">
+            <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand-navy text-white shadow-xs shadow-brand-navy/30" aria-hidden="true">
+              <Building2 className="h-5 w-5" />
+            </span>
+            <div>
+              <h1 className={text.h1}>Agencies</h1>
+              <p className={cn(text.subtitle, 'mt-0.5')}>{isLoading ? 'Loading…' : `${agencies.length} total ${agencies.length === 1 ? 'agency' : 'agencies'}`}</p>
             </div>
-            <button
-              onClick={() => setShowCreate(!showCreate)}
-              className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-[#0D2137] rounded-lg transition-colors"
-              style={{ backgroundColor: '#00E6A7' }}
-              data-testid="button-create-agency"
-            >
-              <Plus className="w-4 h-4" />
-              Create Agency
-            </button>
           </div>
+          <Button variant="accent" icon={<Plus />} onClick={() => setShowCreate(true)} testId="button-create-agency">
+            Create Agency
+          </Button>
         </div>
-      </header>
-
-      <main className="max-w-7xl mx-auto px-4 py-8">
-        {showCreate && (
-          <div className="bg-white rounded-xl border border-gray-200 p-6 mb-6">
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="text-sm font-semibold text-gray-900">New Agency</h3>
-              <button onClick={() => setShowCreate(false)} className="p-1 hover:bg-gray-100 rounded">
-                <X className="w-4 h-4 text-gray-400" />
-              </button>
-            </div>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <div className="md:col-span-2">
-                <label className="block text-sm text-gray-600 mb-1">Agency Name</label>
-                <input
-                  type="text"
-                  value={newAgencyName}
-                  onChange={(e) => setNewAgencyName(e.target.value)}
-                  placeholder="Enter agency name"
-                  className="w-full px-4 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#00E6A7]"
-                  data-testid="input-agency-name"
-                />
-              </div>
-              <div>
-                <label className="block text-sm text-gray-600 mb-1">Subscription Tier</label>
-                <select
-                  value={newAgencyTier}
-                  onChange={(e) => setNewAgencyTier(e.target.value as typeof newAgencyTier)}
-                  className="w-full px-4 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#00E6A7]"
-                  data-testid="select-agency-tier"
-                >
-                  <option value="SOLO">Solo</option>
-                  <option value="GROWTH">Growth</option>
-                  <option value="MULTI_LOCATION">Multi-Location</option>
-                </select>
-              </div>
-            </div>
-            <div className="mt-4 flex justify-end gap-3">
-              <button
-                onClick={() => setShowCreate(false)}
-                className="px-4 py-2 text-sm text-gray-600 hover:text-gray-800"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={createAgency}
-                disabled={isCreating || !newAgencyName.trim()}
-                className="px-4 py-2 text-sm font-medium text-white rounded-lg disabled:opacity-50"
-                style={{ backgroundColor: '#0D2137' }}
-                data-testid="button-save-agency"
-              >
-                {isCreating ? 'Creating...' : 'Create Agency'}
-              </button>
-            </div>
-          </div>
-        )}
 
         {createdAgency && (
-          <div className="bg-green-50 border border-green-200 rounded-xl p-4 mb-6">
-            <div className="flex items-start gap-3">
-              <CheckCircle className="w-5 h-5 text-green-600 mt-0.5" />
-              <div className="flex-1">
-                <h3 className="text-sm font-semibold text-green-800">Agency Created Successfully</h3>
-                <p className="text-sm text-green-700 mt-1">
-                  <span className="font-medium">{createdAgency.name}</span> has been created.
-                </p>
-                <div className="flex gap-3 mt-3">
-                  <Link
-                    href={`/super-admin/agencies/${createdAgency.id}`}
-                    className="px-3 py-1.5 text-sm font-medium text-green-700 bg-green-100 rounded-lg hover:bg-green-200"
-                    data-testid="link-manage-agency"
-                  >
-                    Manage Agency
-                  </Link>
-                  <button
-                    onClick={() => setCreatedAgency(null)}
-                    className="px-3 py-1.5 text-sm text-gray-600 hover:text-gray-800"
-                  >
-                    Dismiss
-                  </button>
-                </div>
+          <div className={cn(surface.success, 'mb-6 flex items-start gap-3 animate-in fade-in-0 slide-in-from-top-1 duration-200')} role="status">
+            <CheckCircle className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" aria-hidden="true" />
+            <div className="flex-1">
+              <h3 className="font-semibold">Agency Created Successfully</h3>
+              <p className="mt-0.5"><span className="font-medium">{createdAgency.name}</span> has been created.</p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <Button size="sm" href={`/super-admin/agencies/${createdAgency.id}`} testId="link-manage-agency">Manage Agency</Button>
+                <Button size="sm" variant="ghost" onClick={() => setCreatedAgency(null)}>Dismiss</Button>
               </div>
             </div>
           </div>
         )}
 
-        <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
-          <div className="px-6 py-4 border-b border-gray-200 flex flex-wrap items-center gap-4">
-            <div className="relative flex-1 min-w-[200px]">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-              <input
-                type="text"
-                placeholder="Search agencies..."
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                className="w-full pl-10 pr-4 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#00E6A7]"
-                data-testid="input-search-agencies"
-              />
-            </div>
-            <select
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              className="px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#00E6A7]"
-              data-testid="select-status-filter"
-            >
+        <div className={cn(surface.card, 'overflow-hidden')}>
+          <div className="flex flex-wrap items-center gap-3 border-b border-slate-100 px-4 py-4 sm:px-5">
+            <SearchInput
+              value={searchTerm}
+              onChange={setSearchTerm}
+              placeholder="Search agencies…"
+              label="Search agencies"
+              className="h-9 sm:max-w-sm flex-1 min-w-[14rem] [&_input]:h-9"
+              testId="input-search-agencies"
+            />
+            <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className={filterSelect} aria-label="Status" data-testid="select-status-filter">
               <option value="">All Status</option>
               <option value="ACTIVE">Active</option>
               <option value="PAUSED">Paused</option>
             </select>
-            <select
-              value={tierFilter}
-              onChange={(e) => setTierFilter(e.target.value)}
-              className="px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#00E6A7]"
-              data-testid="select-tier-filter"
-            >
+            <select value={tierFilter} onChange={(e) => setTierFilter(e.target.value)} className={filterSelect} aria-label="Tier" data-testid="select-tier-filter">
               <option value="">All Tiers</option>
               <option value="SOLO">Solo</option>
               <option value="GROWTH">Growth</option>
               <option value="MULTI_LOCATION">Multi-Location</option>
             </select>
-            <select
-              value={healthFilter}
-              onChange={(e) => setHealthFilter(e.target.value)}
-              className="px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#00E6A7]"
-              data-testid="select-health-filter"
-            >
+            <select value={healthFilter} onChange={(e) => setHealthFilter(e.target.value)} className={filterSelect} aria-label="Health" data-testid="select-health-filter">
               <option value="">All Health</option>
               <option value="green">Healthy</option>
               <option value="yellow">Needs Attention</option>
               <option value="red">At Risk</option>
             </select>
+            {filtersOn && <Button size="sm" variant="ghost" onClick={clearFilters}>Clear filters</Button>}
+            {!isLoading && <span className="ml-auto text-xs text-slate-500 tabular-nums">{filteredAgencies.length} shown</span>}
           </div>
-          
-          <div className="overflow-x-auto">
-            <table className="w-full">
-              <thead>
-                <tr className="bg-gray-50 border-b border-gray-200" style={{ backgroundColor: 'rgb(92, 104, 124)'}}>
-                  <th className="px-4 py-3 text-left text-xs font-semibold uppercase" style={{color:'#fff'}}>Agency</th>
-                  <th className="px-4 py-3 text-left text-xs font-semibold uppercase" style={{color:'#fff'}}>Status</th>
-                  <th className="px-4 py-3 text-left text-xs font-semibold uppercase" style={{color:'#fff'}}>Health</th>
-                  <th className="px-4 py-3 text-left text-xs font-semibold uppercase" style={{color:'#fff'}}>Tier</th>
-                  <th className="px-4 py-3 text-center text-xs font-semibold uppercase" style={{color:'#fff'}}>Leads</th>
-                  <th className="px-4 py-3 text-center text-xs font-semibold uppercase" style={{color:'#fff'}}>Users</th>
-                  <th className="px-4 py-3 text-left text-xs font-semibold uppercase" style={{color:'#fff'}}>Last Activity</th>
-                  <th className="px-4 py-3 text-right text-xs font-semibold uppercase" style={{color:'#fff'}}>Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-200">
-                {filteredAgencies.length === 0 ? (
+
+          {isLoading ? (
+            <div className="p-4"><TableSkeleton rows={6} columns={6} label="Loading agencies" /></div>
+          ) : filteredAgencies.length === 0 ? (
+            <EmptyState
+              icon={<Building2 />}
+              title={agencies.length === 0 ? 'No agencies yet' : 'No agencies match your filters'}
+              description={agencies.length === 0 ? 'Create your first agency to get started.' : 'Try a different search or clear the filters.'}
+              action={agencies.length === 0
+                ? <Button variant="accent" icon={<Plus />} onClick={() => setShowCreate(true)}>Create Agency</Button>
+                : <Button variant="secondary" onClick={clearFilters}>Clear filters</Button>}
+            />
+          ) : (
+            <div className={table.scroll}>
+              <table className={table.table}>
+                <thead className={table.head}>
                   <tr>
-                    <td colSpan={8} className="px-4 py-12 text-center">
-                      <Building2 className="w-12 h-12 text-gray-300 mx-auto mb-3" />
-                      <p className="text-gray-500">
-                        {agencies.length === 0 
-                          ? 'No agencies yet. Create your first agency above.' 
-                          : 'No agencies match your filters.'}
-                      </p>
-                    </td>
+                    <th scope="col" className={table.th}>Agency</th>
+                    <th scope="col" className={table.th}>Status</th>
+                    <th scope="col" className={table.th}>Health</th>
+                    <th scope="col" className={table.th}>Tier</th>
+                    <th scope="col" className={cn(table.th, 'text-right')}>Leads</th>
+                    <th scope="col" className={cn(table.th, 'text-right')}>Users</th>
+                    <th scope="col" className={table.th}>Last Activity</th>
+                    <th scope="col" className={cn(table.th, 'text-right')}><span className="sr-only">Actions</span></th>
                   </tr>
-                ) : (
-                  filteredAgencies.map((agency) => {
+                </thead>
+                <tbody>
+                  {filteredAgencies.map((agency) => {
                     const health = agencyHealthMap[agency.id];
                     return (
-                      <tr key={agency.id} className="hover:bg-gray-50" data-testid={`row-agency-${agency.id}`}>
-                        <td className="px-4 py-4">
+                      <tr key={agency.id} className={cn(table.row, 'group')} data-testid={`row-agency-${agency.id}`}>
+                        <td className={table.td}>
                           <div className="flex items-center gap-3">
-                            <div 
-                              className="w-8 h-8 rounded-lg flex items-center justify-center text-white text-sm font-semibold"
+                            <span
+                              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-sm font-semibold text-white shadow-xs"
                               style={{ backgroundColor: agency.brandPrimaryColor || '#0D2137' }}
+                              aria-hidden="true"
                             >
                               {agency.name.charAt(0).toUpperCase()}
-                            </div>
-                            <Link
-                              href={`/super-admin/agencies/${agency.id}`}
-                              className="font-medium text-gray-900 hover:underline"
-                            >
+                            </span>
+                            <Link href={`/super-admin/agencies/${agency.id}`} className="font-medium text-slate-900 hover:text-brand-navy hover:underline underline-offset-4">
                               {agency.name}
                             </Link>
                           </div>
                         </td>
-                        <td className="px-4 py-4">
-                          <span 
-                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium ${
-                              agency.status === 'ACTIVE' 
-                                ? 'bg-green-100 text-green-700' 
-                                : 'bg-yellow-100 text-yellow-700'
-                            }`}
-                          >
-                            {agency.status === 'ACTIVE' ? (
-                              <CheckCircle className="w-3 h-3" />
-                            ) : (
-                              <PauseCircle className="w-3 h-3" />
-                            )}
+                        <td className={table.td}>
+                          <span className={badgeClass(agency.status === 'ACTIVE' ? 'green' : 'amber')}>
+                            {agency.status === 'ACTIVE' ? <CheckCircle className="h-3 w-3" aria-hidden="true" /> : <PauseCircle className="h-3 w-3" aria-hidden="true" />}
                             {agency.status === 'ACTIVE' ? 'Active' : 'Paused'}
                           </span>
                         </td>
-                        <td className="px-4 py-4">
-                          {health ? (
-                            <HealthBadge badge={health.healthBadge} />
-                          ) : (
-                            <span className="text-gray-400 text-xs">—</span>
-                          )}
+                        <td className={table.td}>
+                          {health ? <HealthBadge badge={health.healthBadge} /> : <span className="text-xs text-slate-400">—</span>}
                         </td>
-                        <td className="px-4 py-4">
-                          <span 
-                            className="inline-block px-2.5 py-1 text-xs font-medium text-white"
-                            style={{ backgroundColor: tierColors[agency.subscriptionTier], borderRadius: '5px' }}
-                          >
-                            {tierLabels[agency.subscriptionTier]}
-                          </span>
+                        <td className={table.td}>
+                          <span className={badgeClass(tierTones[agency.subscriptionTier] ?? 'neutral')}>{tierLabels[agency.subscriptionTier]}</span>
                         </td>
-                        <td className="px-4 py-4 text-center">
-                          <span className="text-sm font-medium text-gray-900">{agency._count.leads}</span>
-                        </td>
-                        <td className="px-4 py-4 text-center">
-                          <span className="text-sm font-medium text-gray-900">{agency._count.users}</span>
-                        </td>
-                        <td className="px-4 py-4 text-sm text-gray-500">
-                          <span className="flex items-center gap-1">
-                            <Clock className="w-3 h-3" />
+                        <td className={cn(table.td, 'text-right font-medium text-slate-900')}>{agency._count.leads}</td>
+                        <td className={cn(table.td, 'text-right font-medium text-slate-900')}>{agency._count.users}</td>
+                        <td className={cn(table.td, 'whitespace-nowrap text-slate-500')}>
+                          <span className="inline-flex items-center gap-1.5">
+                            <Clock className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
                             {health ? formatTimeAgo(health.lastActivityAt) : '—'}
                           </span>
                         </td>
-                        <td className="px-4 py-4 text-right">
+                        <td className={cn(table.td, 'text-right')}>
                           <Link
                             href={`/super-admin/agencies/${agency.id}`}
-                            className="text-sm font-medium hover:underline"
-                            style={{ color: '#00805F' }}
+                            className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-sm font-medium text-brand-mint-text hover:bg-brand-mint/10"
                             data-testid={`link-edit-${agency.id}`}
                           >
-                            Manage
+                            Manage <ChevronRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
                           </Link>
                         </td>
                       </tr>
                     );
-                  })
-                )}
-              </tbody>
-            </table>
-          </div>
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
       </main>
+
+      <Modal
+        open={showCreate}
+        onOpenChange={setShowCreate}
+        title="New Agency"
+        description="The agency gets the standard Commercial GL intake form straight away."
+        footer={(
+          <>
+            <Button variant="secondary" onClick={() => setShowCreate(false)}>Cancel</Button>
+            <Button onClick={createAgency} loading={isCreating} disabled={!newAgencyName.trim()} testId="button-save-agency">
+              {isCreating ? 'Creating...' : 'Create Agency'}
+            </Button>
+          </>
+        )}
+      >
+        <form
+          className="grid grid-cols-1 gap-4 sm:grid-cols-3"
+          onSubmit={(e) => { e.preventDefault(); createAgency(); }}
+        >
+          <Field label="Agency Name" className="sm:col-span-2">
+            {({ id }) => (
+              <Input id={id} type="text" value={newAgencyName} onChange={(e) => setNewAgencyName(e.target.value)} placeholder="Enter agency name" autoFocus data-testid="input-agency-name" />
+            )}
+          </Field>
+          <Field label="Subscription Tier">
+            {({ id }) => (
+              <Select id={id} value={newAgencyTier} onChange={(e) => setNewAgencyTier(e.target.value as typeof newAgencyTier)} data-testid="select-agency-tier">
+                <option value="SOLO">Solo</option>
+                <option value="GROWTH">Growth</option>
+                <option value="MULTI_LOCATION">Multi-Location</option>
+              </Select>
+            )}
+          </Field>
+        </form>
+      </Modal>
     </div>
   );
 }

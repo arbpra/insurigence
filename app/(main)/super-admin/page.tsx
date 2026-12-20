@@ -3,9 +3,9 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { useAdminAuth } from './layout';
-import { Bell, ChevronDown } from 'lucide-react';
-import Logo from '@/app/components/Logo';
+import { ArrowRight } from 'lucide-react';
 import LeadDetailsModal from '@/components/LeadDetailsModal';
+import { EmptyState, Skeleton, badgeClass, cn, dotClass, surface, table, text, type Tone } from '@/components/ui';
 
 interface KPIs {
   totalAgencies: number;
@@ -50,14 +50,14 @@ interface ActivityEvent {
   createdAt: string;
 }
 
-const STATUS_CONFIG: Record<string, { label: string; dot: string; bg: string; text: string }> = {
-  NEW: { label: 'New', dot: 'bg-white', bg: 'bg-green-100', text: 'text-white' },
-  WAITING_ON_INFO: { label: 'Evaluated', dot: 'bg-white', bg: 'bg-blue-50', text: 'text-blue-600' },
-  READY_TO_MARKET: { label: 'Evaluated', dot: 'bg-white', bg: 'bg-blue-50', text: 'text-blue-600' },
-  QUOTED: { label: 'Quoted', dot: 'bg-white', bg: 'bg-orange-50', text: 'text-orange-600' },
-  PRESENTED: { label: 'Proposal Sent', dot: 'bg-white', bg: 'bg-green-50', text: 'text-green-600' },
-  BOUND: { label: 'Bound', dot: 'bg-white', bg: 'bg-teal-50', text: 'text-teal-600' },
-  LOST: { label: 'Lost', dot: 'bg-white', bg: 'bg-red-50', text: 'text-red-500' },
+const STATUS_CONFIG: Record<string, { label: string; tone: Tone }> = {
+  NEW: { label: 'New', tone: 'blue' },
+  WAITING_ON_INFO: { label: 'Evaluated', tone: 'violet' },
+  READY_TO_MARKET: { label: 'Evaluated', tone: 'violet' },
+  QUOTED: { label: 'Quoted', tone: 'amber' },
+  PRESENTED: { label: 'Proposal Sent', tone: 'green' },
+  BOUND: { label: 'Bound', tone: 'mint' },
+  LOST: { label: 'Lost', tone: 'red' },
 };
 
 const ACTIVITY_LABEL: Record<string, string> = {
@@ -112,7 +112,7 @@ function timeAgo(dateStr: string) {
 }
 
 export default function SuperAdminHome() {
-  const { logout, authFetch, user } = useAdminAuth();
+  const { authFetch, user } = useAdminAuth();
   const [kpis, setKpis] = useState<KPIs | null>(null);
   const [recentLeads, setRecentLeads] = useState<RecentLead[]>([]);
   const [recentActivity, setRecentActivity] = useState<ActivityEvent[]>([]);
@@ -139,8 +139,6 @@ export default function SuperAdminHome() {
   }, [authFetch, view]);
 
   const firstName = user?.firstName || 'Admin';
-  const lastName = user?.lastName || '';
-  const initials = `${firstName[0] || ''}${lastName[0] || ''}`.toUpperCase();
 
   const weeklyChange = kpis
     ? kpis.newLeadsPrevWeek === 0
@@ -153,280 +151,212 @@ export default function SuperAdminHome() {
       label: 'NEW LEADS',
       value: kpis?.newLeadsLast30Days ?? 0,
       subtext: `${weeklyChange >= 0 ? '↑' : '↓'} ${Math.abs(weeklyChange)}% this week`,
-      subtextClass: weeklyChange >= 0 ? 'text-green-600' : 'text-red-500',
-      borderClass: '#185FA5',
+      subtextClass: weeklyChange >= 0 ? 'text-emerald-600' : 'text-red-600',
+      accent: 'bg-blue-500',
     },
     {
       label: 'EVALUATED',
       value: kpis?.evaluationsLast30Days ?? 0,
       subtext: `${kpis?.awaitingReviewCount ?? 0} awaiting review`,
-      subtextClass: 'text-gray-400',
-      borderClass: '#1D9E75',
+      subtextClass: 'text-slate-500',
+      accent: 'bg-violet-500',
     },
     {
       label: 'QUOTED',
       value: kpis?.quotedLeadsLast30Days ?? 0,
       subtext: '',
-      subtextClass: 'text-gray-400',
-      borderClass: '#D85A30',
+      subtextClass: 'text-slate-500',
+      accent: 'bg-amber-500',
     },
     {
       label: 'PROPOSALS SENT',
       value: kpis?.proposalsSentLast30Days ?? 0,
       subtext: `${kpis?.proposalsClosedThisWeek ?? 0} closed this week`,
-      subtextClass: 'text-gray-400',
-      borderClass: '#00E9B0',
+      subtextClass: 'text-slate-500',
+      accent: 'bg-brand-mint',
     },
     {
       label: 'TOTAL AGENCIES',
       value: kpis?.totalAgencies ?? 0,
       subtext: `${kpis?.agenciesOnboardedThisWeek ?? 0} onboarded this week`,
-      subtextClass: 'text-[#00e6a7]',
-      borderClass: '#FF6B6B',
+      subtextClass: 'text-brand-mint-text',
+      accent: 'bg-brand-navy',
     },
     {
       label: 'ACTIVE AGENCIES',
       value: kpis?.activeAgencies ?? 0,
       subtext: 'Active in last 7 days',
-      subtextClass: 'text-gray-400',
-      borderClass: '#185FA5',
+      subtextClass: 'text-slate-500',
+      accent: 'bg-emerald-500',
     },
     {
       label: 'TOTAL USERS',
       value: kpis?.totalUsers ?? 0,
       subtext: 'Across all agencies',
-      subtextClass: 'text-gray-400',
-      borderClass: '#1D9E75',
+      subtextClass: 'text-slate-500',
+      accent: 'bg-sky-500',
     },
     {
       label: 'ACTIVE USERS',
       value: kpis?.activeUsersLast7Days ?? 0,
       subtext: 'Logged in last 7 days',
-      subtextClass: 'text-gray-400',
-      borderClass: '#D85A30',
+      subtextClass: 'text-slate-500',
+      accent: 'bg-rose-500',
     },
   ];
 
+  const label = (l: string) => l.charAt(0) + l.slice(1).toLowerCase();
+  const testKey = (l: string) => l.toLowerCase().replace(/[^a-z0-9]/g, '-');
+
   return (
-    <div className="min-h-screen bg-[#F5F7FA]">
-      {/* ── Header ── */}
-      <header className="bg-white border-b border-gray-200">
-        <div className="max-w-7xl mx-auto px-4 py-4 flex items-start justify-between gap-4">
+    <div className="min-h-screen">
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 lg:py-10 space-y-8">
+        {/* ── Greeting ── */}
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <p className="text-sm text-600 mb-1">{formatPageDate()}</p>
-            <div className="flex items-center gap-3 flex-wrap">
-              <h1 className="text-2xl font-bold text-[#0D2137] leading-tight">
-                {getGreeting()}, {firstName}
-              </h1>
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full border border-gray-200 bg-white text-xs font-medium text-gray-600">
-                <span className="w-1.5 h-1.5 rounded-full bg-[#00e6a7]" />
-                Super Admin
-              </span>
+            <p className={text.small}>{formatPageDate()}</p>
+            <div className="mt-1 flex flex-wrap items-center gap-3">
+              <h1 className={text.h1}>{getGreeting()}, {firstName}</h1>
+              <span className={badgeClass('navy')}><span className={dotClass('mint')} />Super Admin</span>
             </div>
-          </div>
-          <div className="hidden md:flex items-center gap-6 pt-3">
-            <Link href="/super-admin/agencies" className="text-sm text-gray-500 hover:text-[#0D2137] transition-colors">
-              Agencies
-            </Link>
-            <Link href="/super-admin/users" className="text-sm text-gray-500 hover:text-[#0D2137] transition-colors">
-              Users
-            </Link>
-            <Link href="/super-admin/activity" className="text-sm text-gray-500 hover:text-[#0D2137] transition-colors">
-              Activity Insights
-            </Link>
-            <Link href="/super-admin/ai-lab" className="text-sm text-gray-500 hover:text-[#0D2137] transition-colors">
-              AI Lab
-            </Link>
-            <Link href="/super-admin/coverage-rules" className="text-sm text-gray-500 hover:text-[#0D2137] transition-colors">
-              Coverage Rules
-            </Link>
-            <Link href="/super-admin/desk" className="text-sm text-gray-500 hover:text-[#0D2137] transition-colors" data-testid="link-desk-setup">
-              The Desk
-            </Link>
+            <p className={cn(text.subtitle, 'mt-1')}>Activity across every agency on Insurigence, over the last 30 days.</p>
           </div>
         </div>
-      </header>
 
-      {/* ── Main ── */}
-
-      <main className="max-w-7xl mx-auto px-6 py-8">
-
-        {/* Stat cards */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-16 gap-3 mb-8">
-          {statCards.map((card, i) => (
-            <div
-              key={i}
-              className="bg-white rounded-xl border-gray-200 p-4"
-              data-testid={`kpi-${card.label.toLowerCase().replace(/[^a-z0-9]/g, '-')}`}
-              style={{ borderTop: `4px solid ${card.borderClass}`, borderBottom: '1px solid #dee2e6', borderLeft: '1px solid #dee2e6', borderRight: '1px solid #dee2e6'}}
-            >
-              <p className="text-xs uppercase text-gray-600 font-bold mb-2" >
-                {card.label}
-              </p>
-              <p
-                className="text-[2rem] font-medium text-[#0D2137] leading-none mb-2"
-                data-testid={`value-${card.label.toLowerCase().replace(/[^a-z0-9]/g, '-')}`}
-                style={{color:`${card.borderClass}`}}
-              >
-                {isLoading ? '—' : card.value}
-              </p>
-              {card.subtext && (
-                <p className={`text-2xs leading-tight ${card.subtextClass}`}>{card.subtext}</p>
-              )}
+        {/* ── Stat cards ── */}
+        <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+          {statCards.map((card) => (
+            <div key={card.label} className={cn(surface.card, 'relative overflow-hidden p-5')} data-testid={`kpi-${testKey(card.label)}`}>
+              <span className={cn('absolute inset-x-0 top-0 h-0.5', card.accent)} aria-hidden="true" />
+              <p className="text-[13px] font-medium text-slate-500">{label(card.label)}</p>
+              <div className="mt-2 text-[1.75rem] font-semibold leading-none tracking-tight tabular-nums text-slate-900" data-testid={`value-${testKey(card.label)}`}>
+                {isLoading ? <Skeleton className="h-7 w-14" /> : card.value}
+              </div>
+              {card.subtext && <p className={cn('mt-2 text-xs font-medium', card.subtextClass)}>{card.subtext}</p>}
             </div>
           ))}
         </div>
 
-        {/* Bottom panels */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-
+        {/* ── Bottom panels ── */}
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
           {/* Recent Leads */}
-          <div className="lg:col-span-2 bg-white rounded-xl border border-gray-200 overflow-hidden">
-            <div className="px-6 py-4 flex items-center justify-between border-b border-gray-100">
-              <div className="flex items-center gap-3">
-                <h2 className="text-xl font-semibold text-[#07496C]" style={{ margin: '0px' }}>
-                  {view === 'archived' ? 'Archived Leads' : 'Recent Leads'}
-                </h2>
-                <div className="inline-flex rounded-lg border border-gray-200 overflow-hidden text-xs">
-                  <button
-                    onClick={() => setView('active')}
-                    className={`px-3 py-1 ${view === 'active' ? 'bg-[#07496C] text-white' : 'bg-white text-gray-500'}`}
-                    data-testid="view-active"
-                  >
-                    Active
-                  </button>
-                  <button
-                    onClick={() => setView('archived')}
-                    className={`px-3 py-1 ${view === 'archived' ? 'bg-[#07496C] text-white' : 'bg-white text-gray-500'}`}
-                    data-testid="view-archived"
-                  >
-                    Archived
-                  </button>
+          <section className={cn(surface.card, 'overflow-hidden lg:col-span-2')}>
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4 sm:px-6">
+              <div className="flex flex-wrap items-center gap-3">
+                <h2 className={text.h2}>{view === 'archived' ? 'Archived Leads' : 'Recent Leads'}</h2>
+                <div className="inline-flex rounded-lg bg-slate-100 p-0.5 text-xs font-medium" role="group" aria-label="Which leads">
+                  {(['active', 'archived'] as const).map((v) => (
+                    <button
+                      key={v}
+                      type="button"
+                      onClick={() => setView(v)}
+                      aria-pressed={view === v}
+                      className={cn('rounded-md px-3 py-1', view === v ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-800')}
+                      data-testid={`view-${v}`}
+                    >
+                      {v === 'active' ? 'Active' : 'Archived'}
+                    </button>
+                  ))}
                 </div>
               </div>
-              <Link
-                href="/super-admin/agencies"
-                className="text-2sm font-medium text-[#1D9E75] hover:opacity-75 transition-opacity"
-              >
-                View all →
+              <Link href="/super-admin/agencies" className="inline-flex items-center gap-1 text-sm font-medium text-brand-navy hover:underline underline-offset-4">
+                View all <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
               </Link>
             </div>
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="bg-gray-50 border-b border-gray-200" style={{ backgroundColor: 'rgb(92, 104, 124)' }}>
-                    {['Business', 'Type', 'Coverage', 'Submitted', 'Agent', 'Status'].map((h) => (
-                      <th
-                        key={h}
-                        className="text-center text-xs font-medium uppercase px-6 py-3" style={{ color: '#fff' }}
-                      >
-                        {h}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-200">
-                  {isLoading ? (
+            {isLoading ? (
+              <div className="space-y-4 p-6" role="status" aria-label="Loading leads">
+                {[0, 1, 2, 3, 4].map((i) => <div key={i} className="flex gap-6"><Skeleton className="h-3.5 w-1/3" /><Skeleton className="h-3.5 w-1/6" /><Skeleton className="h-3.5 w-1/5" /></div>)}
+              </div>
+            ) : recentLeads.length === 0 ? (
+              <EmptyState compact title="No leads found" description={view === 'archived' ? 'Archived leads will appear here.' : 'New leads from every agency will appear here.'} />
+            ) : (
+              <div className={table.scroll}>
+                <table className={table.table}>
+                  <thead className={table.head}>
                     <tr>
-                      <td colSpan={6} className="px-6 py-10 text-center text-gray-400 text-sm">
-                        Loading…
-                      </td>
+                      {['Business', 'Type', 'Coverage', 'Submitted', 'Agent', 'Status'].map((h) => (
+                        <th key={h} scope="col" className={table.th}>{h}</th>
+                      ))}
                     </tr>
-                  ) : recentLeads.length === 0 ? (
-                    <tr>
-                      <td colSpan={6} className="px-6 py-10 text-center text-gray-400 text-sm">
-                        No leads found
-                      </td>
-                    </tr>
-                  ) : (
-                    recentLeads.map((lead) => {
-                      const s = STATUS_CONFIG[lead.status] || {
-                        label: lead.status,
-                        dot: 'bg-white',
-                        bg: 'bg-gray-100',
-                        text: 'text-white',
-                      };
+                  </thead>
+                  <tbody>
+                    {recentLeads.map((lead) => {
+                      const st = STATUS_CONFIG[lead.status] || { label: lead.status, tone: 'neutral' as Tone };
                       return (
-                        <tr key={lead.id} className="hover:bg-gray-50 transition-colors">
-                          <td className="pl-6 pr-4 py-3">
+                        <tr key={lead.id} className={table.row}>
+                          <td className={table.td}>
                             <button
                               type="button"
                               onClick={() => setSelectedLead(lead)}
-                              className="font-medium text-[#0D2137] hover:text-[#1D9E75] hover:underline text-left"
+                              className="text-left font-medium text-slate-900 hover:text-brand-navy hover:underline underline-offset-4"
                               data-testid={`button-lead-details-${lead.id}`}
                             >
                               {lead.insuredName}
                             </button>
                           </td>
-                          <td className="px-5 py-3 text-gray-500">{lead.businessType || '—'}</td>
-                          <td className="px-5 py-3">
-                            <div className="flex gap-1 flex-wrap">
+                          <td className={cn(table.td, 'text-slate-500')}>{lead.businessType || '—'}</td>
+                          <td className={table.td}>
+                            <div className="flex flex-wrap gap-1">
                               {(lead.coverageTags?.length ? lead.coverageTags : ['GL']).map((tag) => (
-                                <span
-                                  key={tag}
-                                  className="px-1.5 py-0.5 bg-gray-100 text-[#0D2137] text-[11px] rounded font-medium"
-                                >
-                                  {tag}
-                                </span>
+                                <span key={tag} className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-700">{tag}</span>
                               ))}
                             </div>
                           </td>
-                          <td className="px-5 py-3 text-gray-500 whitespace-nowrap">
-                            {formatSubmitted(lead.createdAt)}
-                          </td>
-                          <td className="px-5 py-3 text-gray-500">{lead.agentName || '—'}</td>
-                          <td className="px-5 py-3">
-                            <span
-                              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium ${s.bg} ${s.text}`}
-                            >
-                              <span className={`w-1.5 h-1.5 rounded-full ${s.dot}`} />
-                              {s.label}
-                            </span>
+                          <td className={cn(table.td, 'whitespace-nowrap text-slate-500')}>{formatSubmitted(lead.createdAt)}</td>
+                          <td className={cn(table.td, 'text-slate-500')}>{lead.agentName || '—'}</td>
+                          <td className={table.td}>
+                            <span className={badgeClass(st.tone)}><span className={dotClass(st.tone)} />{st.label}</span>
                           </td>
                         </tr>
                       );
-                    })
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </div>
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
 
           {/* Recent Activity */}
-          <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
-            <div className="px-6 py-4 border-b border-gray-100">
-              <h2 className="text-xl font-semibold text-[#07496C]" style={{ margin: '0px' }}>Recent Activity</h2>
+          <section className={cn(surface.card, 'overflow-hidden')}>
+            <div className="border-b border-slate-100 px-5 py-4 sm:px-6">
+              <h2 className={text.h2}>Recent Activity</h2>
             </div>
-            <div className="divide-y divide-gray-200 max-h-[540px] overflow-y-auto">
+            <div className="max-h-[540px] overflow-y-auto">
               {isLoading ? (
-                <div className="px-6 py-10 text-center text-gray-400 text-sm">Loading…</div>
+                <div className="space-y-5 p-6" role="status" aria-label="Loading activity">
+                  {[0, 1, 2, 3].map((i) => <div key={i} className="flex gap-3"><Skeleton className="h-8 w-8 rounded-full" /><div className="flex-1 space-y-2"><Skeleton className="h-3 w-2/3" /><Skeleton className="h-3.5 w-1/2" /></div></div>)}
+                </div>
               ) : recentActivity.length === 0 ? (
-                <div className="px-6 py-10 text-center text-gray-400 text-sm">No recent activity</div>
+                <EmptyState compact title="No recent activity" description="Sign-ins, intakes and proposals will show here." />
               ) : (
-                recentActivity.slice(0, 12).map((event) => (
-                  <div key={event.id} className="px-4 py-4 flex items-start gap-3 hover:bg-gray-50 transition-colors">
-                    <div className="w-9 h-9 rounded-full bg-green-600 flex-shrink-0" />
-                    <div className="flex-1 min-w-0">
-                      <p className="text-xs text-400 leading-snug">
-                        {ACTIVITY_LABEL[event.eventType] || event.eventType.replace(/_/g, ' ')}
-                      </p>
-                      <p className="text-sm font-semibold text-[#0D2137] truncate leading-snug mt-0.5">
-                        {event.entityName ||
-                          (event.metadata?.insuredName as string) ||
-                          (event.metadata?.agencyName as string) ||
-                          'Unknown'}
-                      </p>
-                      <p className="text-xs text-400 mt-1">
-                        {timeAgo(event.createdAt)}
-                        {event.userName ? ` · ${event.userName}` : ''}
-                      </p>
-                    </div>
-                  </div>
-                ))
+                <ol className="relative px-5 py-3 sm:px-6">
+                  {recentActivity.slice(0, 12).map((event, i, all) => (
+                    <li key={event.id} className="relative flex gap-3 py-3">
+                      {i < all.length - 1 && <span className="absolute left-[0.9375rem] top-11 bottom-0 w-px bg-slate-200" aria-hidden="true" />}
+                      <span className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-mint/15 ring-4 ring-white" aria-hidden="true">
+                        <span className="h-2 w-2 rounded-full bg-brand-mint-text" />
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-xs leading-snug text-slate-500">
+                          {ACTIVITY_LABEL[event.eventType] || event.eventType.replace(/_/g, ' ')}
+                        </p>
+                        <p className="mt-0.5 truncate text-sm font-semibold leading-snug text-slate-900">
+                          {event.entityName ||
+                            (event.metadata?.insuredName as string) ||
+                            (event.metadata?.agencyName as string) ||
+                            'Unknown'}
+                        </p>
+                        <p className="mt-1 text-xs text-slate-400">
+                          {timeAgo(event.createdAt)}
+                          {event.userName ? ` · ${event.userName}` : ''}
+                        </p>
+                      </div>
+                    </li>
+                  ))}
+                </ol>
               )}
             </div>
-          </div>
-
+          </section>
         </div>
       </main>
 
