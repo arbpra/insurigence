@@ -30,7 +30,7 @@ const VARIANTS = {
 export function StatCard({ label, value, icon, trend, variant = 'default', note, testId, onClick, active }: StatCardProps) {
   const v = VARIANTS[variant];
   const body = (
-    <span className="flex items-start justify-between gap-4">
+    <span className="flex items-start justify-between gap-[16px]">
       <span className="block min-w-0 flex-1">
         <span className="block truncate text-sm font-medium text-slate-500">{label}</span>
         <span className={cn('block mt-2 text-[1.75rem] font-semibold leading-none tracking-tight tabular-nums', v.value)}>{value}</span>
@@ -46,7 +46,7 @@ export function StatCard({ label, value, icon, trend, variant = 'default', note,
   );
 
   const frame = cn(
-    'block w-full rounded-xl border border-slate-200/80 bg-white p-5 text-left shadow-card',
+    'block w-full rounded-xl border border-slate-200/80 bg-white p-[20px] text-left shadow-card',
     onClick && 'cursor-pointer transition-[box-shadow,transform,border-color] duration-200 ease-out-soft hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-card-hover',
     active && cn('ring-2', v.ring),
   );

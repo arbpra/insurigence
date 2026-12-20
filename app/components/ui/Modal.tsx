@@ -38,7 +38,7 @@ export function Modal({ open, onOpenChange, title, description, children, footer
             WIDTHS[size],
           )}
         >
-          <div className="flex items-start justify-between gap-4 px-6 pt-6 pb-4">
+          <div className="flex items-start justify-between gap-[16px] px-6 pt-6 pb-[16px]">
             <div className="min-w-0">
               <Dialog.Title className="text-lg font-semibold tracking-tight text-slate-900">{title}</Dialog.Title>
               {description
@@ -50,7 +50,7 @@ export function Modal({ open, onOpenChange, title, description, children, footer
             </Dialog.Close>
           </div>
           {children && <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-6">{children}</div>}
-          {footer && <div className="flex flex-wrap items-center justify-end gap-3 rounded-b-2xl border-t border-slate-100 bg-slate-50/60 px-6 py-4">{footer}</div>}
+          {footer && <div className="flex flex-wrap items-center justify-end gap-[12px] rounded-b-2xl border-t border-slate-100 bg-slate-50/60 px-6 py-[16px]">{footer}</div>}
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

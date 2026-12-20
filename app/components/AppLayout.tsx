@@ -113,7 +113,7 @@ export function AppLayout({ children, userRole: propUserRole }: AppLayoutProps) 
   const visible = navigation.filter((item) => !item.adminOnly || userRole === 'ADMIN' || userRole === 'SUPER_ADMIN');
   const current = visible.find((item) => isActive(item.href));
   const itemClass = (active: boolean) =>
-    `group flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium ${active
+    `group flex items-center gap-[12px] rounded-lg px-[12px] py-2 text-sm font-medium ${active
       ? 'bg-brand-navy text-white shadow-xs shadow-brand-navy/25'
       : 'text-slate-600 hover:bg-slate-100/80 hover:text-slate-900'}`;
   const iconClass = (active: boolean) => `[&_svg]:h-[1.125rem] [&_svg]:w-[1.125rem] ${active ? 'text-brand-mint' : 'text-slate-400 group-hover:text-slate-600'}`;
@@ -138,8 +138,8 @@ export function AppLayout({ children, userRole: propUserRole }: AppLayoutProps) 
         data-testid="app-sidebar"
       >
         <div className="flex h-full flex-col lg:sticky lg:top-16 lg:h-[calc(100vh-4rem)]">
-          <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4 lg:hidden">
-            <Link href="/dashboard" className="flex items-center gap-3" data-testid="logo-link">
+          <div className="flex items-center justify-between border-b border-slate-100 px-[20px] py-[16px] lg:hidden">
+            <Link href="/dashboard" className="flex items-center gap-[12px]" data-testid="logo-link">
               <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-navy text-white" aria-hidden="true">
                 <svg className="h-[1.125rem] w-[1.125rem]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
@@ -155,8 +155,8 @@ export function AppLayout({ children, userRole: propUserRole }: AppLayoutProps) 
             </button>
           </div>
 
-          <nav className="flex-1 space-y-0.5 overflow-y-auto px-3 py-5" aria-label="Placement">
-            <p className="px-3 pb-2 text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-400" aria-hidden="true">Placement</p>
+          <nav className="flex-1 space-y-0.5 overflow-y-auto px-[12px] py-[20px]" aria-label="Placement">
+            <p className="px-[12px] pb-2 text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-400" aria-hidden="true">Placement</p>
             {visible.map((item) => {
               const active = isActive(item.href);
               return (
@@ -176,8 +176,8 @@ export function AppLayout({ children, userRole: propUserRole }: AppLayoutProps) 
           </nav>
 
           {(deskEnabled || userRole === 'SUPER_ADMIN') && (
-            <div className="space-y-0.5 border-t border-slate-100 px-3 py-3">
-              <p className="px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-400" aria-hidden="true">Switch to</p>
+            <div className="space-y-0.5 border-t border-slate-100 px-[12px] py-[12px]">
+              <p className="px-[12px] pb-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-400" aria-hidden="true">Switch to</p>
               {deskEnabled && (
                 <Link href="/desk" data-testid="nav-desk" className={itemClass(false)}>
                   <span className={iconClass(false)} aria-hidden="true">
@@ -204,7 +204,7 @@ export function AppLayout({ children, userRole: propUserRole }: AppLayoutProps) 
       </aside>
 
       <div className="flex-1 flex flex-col min-w-0">
-        <div className="flex items-center gap-3 border-b border-slate-200/80 bg-white/80 px-4 py-2.5 backdrop-blur lg:hidden">
+        <div className="flex items-center gap-[12px] border-b border-slate-200/80 bg-white/80 px-[16px] py-2.5 backdrop-blur lg:hidden">
           <button
             type="button"
             onClick={() => setSidebarOpen(true)}
@@ -220,7 +220,7 @@ export function AppLayout({ children, userRole: propUserRole }: AppLayoutProps) 
           </button>
         </div>
 
-        <main className="flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+        <main className="flex-1 px-[16px] py-6 sm:px-6 lg:px-8 lg:py-8">
           <div className="max-w-7xl mx-auto">
             {children}
           </div>

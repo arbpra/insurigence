@@ -8,15 +8,15 @@ import { cn } from './cn';
 /* ── Type ─────────────────────────────────────────────────────────────── */
 export const text = {
   /** Page title. */
-  h1: 'text-2xl sm:text-[1.625rem] leading-tight font-semibold tracking-tight text-brand-navy',
+  h1: 'mb-0 text-2xl sm:text-[1.625rem] leading-tight font-semibold tracking-tight text-brand-navy',
   /** Section or card title. */
-  h2: 'text-base font-semibold tracking-tight text-slate-900',
+  h2: 'mb-0 text-base font-semibold tracking-tight text-slate-900',
   /** Small heading inside a card. */
-  h3: 'text-sm font-semibold text-slate-900',
-  subtitle: 'text-sm leading-6 text-slate-500',
-  body: 'text-sm leading-6 text-slate-700',
+  h3: 'mb-0 text-sm font-semibold text-slate-900',
+  subtitle: 'mb-0 text-sm leading-6 text-slate-500',
+  body: 'mb-0 text-sm leading-6 text-slate-700',
   muted: 'text-sm text-slate-500',
-  small: 'text-xs leading-5 text-slate-500',
+  small: 'mb-0 text-xs leading-5 text-slate-500',
   /** Uppercase section label, e.g. in the sidebar. */
   eyebrow: 'text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-400',
   error: 'text-sm text-red-600',
@@ -45,9 +45,9 @@ const BUTTON_VARIANTS: Record<ButtonVariant, string> = {
 
 const BUTTON_SIZES: Record<ButtonSize, string> = {
   xs: 'h-7 px-2.5 text-xs gap-1.5',
-  sm: 'h-8 px-3 text-sm gap-1.5',
-  md: 'h-10 px-4 text-sm',
-  lg: 'h-11 px-5 text-[0.9375rem]',
+  sm: 'h-8 px-[12px] text-sm gap-1.5',
+  md: 'h-10 px-[16px] text-sm',
+  lg: 'h-11 px-[20px] text-[0.9375rem]',
   icon: 'h-10 w-10 p-0',
   'icon-sm': 'h-8 w-8 p-0',
 };
@@ -65,11 +65,11 @@ const FIELD = 'block w-full rounded-lg border border-slate-300 bg-white text-sm 
   + 'aria-[invalid=true]:border-red-400 aria-[invalid=true]:focus:ring-red-500/15';
 
 export const field = {
-  input: cn(FIELD, 'h-10 px-3'),
+  input: cn(FIELD, 'h-10 px-[12px]'),
   inputSm: cn(FIELD, 'h-8 px-2.5 text-sm'),
   /** The arrow is drawn by .ui-select in globals.css. */
   select: cn(FIELD, 'ui-select h-10 pl-3 pr-9 appearance-none'),
-  textarea: cn(FIELD, 'px-3 py-2.5 min-h-[5.5rem] leading-6'),
+  textarea: cn(FIELD, 'px-[12px] py-2.5 min-h-[5.5rem] leading-6'),
   label: 'block text-sm font-medium text-slate-700 mb-1.5',
   hint: 'mt-1.5 text-xs leading-5 text-slate-500',
   error: 'mt-1.5 text-xs font-medium text-red-600',
@@ -81,17 +81,17 @@ export const field = {
 /* ── Surfaces ─────────────────────────────────────────────────────────── */
 export const surface = {
   card: 'rounded-xl border border-slate-200/80 bg-white shadow-card',
-  cardPadded: 'rounded-xl border border-slate-200/80 bg-white shadow-card p-5 sm:p-6',
+  cardPadded: 'rounded-xl border border-slate-200/80 bg-white shadow-card p-[20px] sm:p-6',
   /** A card that lifts on hover (clickable). */
   cardInteractive: 'rounded-xl border border-slate-200/80 bg-white shadow-card transition-[box-shadow,transform,border-color] duration-200 ease-out-soft hover:shadow-card-hover hover:-translate-y-0.5 hover:border-slate-300',
   /** A quiet inset panel inside a card. */
-  inset: 'rounded-lg border border-slate-200 bg-slate-50/70 p-4',
+  inset: 'rounded-lg border border-slate-200 bg-slate-50/70 p-[16px]',
   divider: 'border-t border-slate-200/80',
   /** Notice boxes. */
-  info: 'rounded-lg border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900',
-  warning: 'rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900',
-  danger: 'rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800',
-  success: 'rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900',
+  info: 'rounded-lg border border-sky-200 bg-sky-50 px-[16px] py-[12px] text-sm text-sky-900',
+  warning: 'rounded-lg border border-amber-200 bg-amber-50 px-[16px] py-[12px] text-sm text-amber-900',
+  danger: 'rounded-lg border border-rose-200 bg-rose-50 px-[16px] py-[12px] text-sm text-rose-800',
+  success: 'rounded-lg border border-emerald-200 bg-emerald-50 px-[16px] py-[12px] text-sm text-emerald-900',
 } as const;
 
 /* ── Tables ───────────────────────────────────────────────────────────── */
@@ -101,11 +101,11 @@ export const table = {
   scroll: 'overflow-x-auto',
   table: 'w-full text-sm text-left',
   head: 'sticky top-0 z-10 bg-slate-50/95 backdrop-blur supports-[backdrop-filter]:bg-slate-50/80',
-  th: 'px-4 py-3 text-xs font-semibold uppercase tracking-[0.06em] text-slate-500 border-b border-slate-200 whitespace-nowrap',
+  th: 'px-[16px] py-[12px] text-xs font-semibold uppercase tracking-[0.06em] text-slate-500 border-b border-slate-200 whitespace-nowrap',
   row: 'border-b border-slate-100 last:border-0 even:bg-slate-50/40 hover:bg-slate-50',
   rowClickable: 'border-b border-slate-100 last:border-0 even:bg-slate-50/40 hover:bg-sky-50/50 cursor-pointer',
-  td: 'px-4 py-3.5 text-slate-700 align-middle',
-  tdStrong: 'px-4 py-3.5 font-medium text-slate-900 align-middle',
+  td: 'px-[16px] py-3.5 text-slate-700 align-middle',
+  tdStrong: 'px-[16px] py-3.5 font-medium text-slate-900 align-middle',
 } as const;
 
 /* ── Badges ───────────────────────────────────────────────────────────── */
@@ -142,9 +142,9 @@ export const layout = {
   /** Vertical rhythm between a page's blocks. */
   stack: 'space-y-6',
   /** Responsive grid for stat cards. */
-  stats: 'grid gap-4 grid-cols-1 sm:grid-cols-2 xl:grid-cols-4',
+  stats: 'grid gap-[16px] grid-cols-1 sm:grid-cols-2 xl:grid-cols-4',
   /** Two-column form grid that stacks on phones. */
   formGrid: 'grid gap-x-5 gap-y-4 grid-cols-1 sm:grid-cols-2',
   /** Row of buttons at the end of a form. */
-  actions: 'flex flex-wrap items-center justify-end gap-3',
+  actions: 'flex flex-wrap items-center justify-end gap-[12px]',
 } as const;

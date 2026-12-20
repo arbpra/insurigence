@@ -73,9 +73,9 @@ interface PaginationProps {
 /** Previous / next with the page position, under a table. */
 export function Pagination({ page, pageCount, onPage, summary }: PaginationProps) {
   if (pageCount <= 1 && !summary) return null;
-  const btn = 'inline-flex h-8 items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 text-sm font-medium text-slate-700 shadow-xs hover:bg-slate-50 disabled:pointer-events-none disabled:opacity-40';
+  const btn = 'inline-flex h-8 items-center gap-1 rounded-lg border border-slate-300 bg-white px-[12px] text-sm font-medium text-slate-700 shadow-xs hover:bg-slate-50 disabled:pointer-events-none disabled:opacity-40';
   return (
-    <nav className="flex flex-wrap items-center justify-between gap-3 px-1 pt-4 text-sm text-slate-500" aria-label="Pages">
+    <nav className="flex flex-wrap items-center justify-between gap-[12px] px-1 pt-[16px] text-sm text-slate-500" aria-label="Pages">
       <span>{summary}</span>
       {pageCount > 1 && (
         <div className="flex items-center gap-2">

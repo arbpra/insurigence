@@ -23,7 +23,14 @@ export default {
           "mint-hover": "#00C992",
           "mint-text": "#00805F",
           canvas: "#F5F7FA",
+          // Super Admin look: deep green, its hover, and gold.
+          forest: "#0F5B3E",
+          "forest-hover": "#0B4A31",
+          gold: "#C8901E",
         },
+      },
+      fontFamily: {
+        display: ["var(--font-display)", "Georgia", "serif"],
       },
       boxShadow: {
         xs: "0 1px 2px 0 rgb(15 23 42 / 0.05)",

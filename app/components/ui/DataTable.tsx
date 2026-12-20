@@ -130,14 +130,14 @@ export function DataTable<T>({
       </TableFrame>
 
       {mobileCards && (
-        <ul className="grid gap-3 sm:hidden" aria-label="Rows">
+        <ul className="grid gap-[12px] sm:hidden" aria-label="Rows">
           {rows.map((item) => (
             <li
               key={keyExtractor(item)}
               onClick={() => open(item)}
               onKeyDown={(e) => keyOpen(e, item)}
               tabIndex={onRowClick ? 0 : undefined}
-              className={cn('rounded-xl border border-slate-200/80 bg-white p-4 shadow-card', onRowClick && 'cursor-pointer active:bg-slate-50')}
+              className={cn('rounded-xl border border-slate-200/80 bg-white p-[16px] shadow-card', onRowClick && 'cursor-pointer active:bg-slate-50')}
             >
               <dl className="grid grid-cols-[minmax(0,7rem)_1fr] gap-x-3 gap-y-2 text-sm">
                 {columns.filter((c) => !c.hideOnMobile).map((column) => (

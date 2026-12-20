@@ -171,14 +171,14 @@ export default function UsersPage() {
 
   return (
     <div className="min-h-screen">
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 lg:py-10">
-        <nav aria-label="Breadcrumb" className="mb-3 text-sm text-slate-500">
+      <main className="max-w-7xl mx-auto px-[16px] sm:px-6 lg:px-8 py-8 lg:py-10">
+        <nav aria-label="Breadcrumb" className="mb-[12px] text-sm text-slate-500">
           <Link href="/super-admin" className="hover:text-slate-900 hover:underline underline-offset-4" data-testid="button-back">Super Admin</Link>
           <ChevronRight className="mx-1.5 inline h-3.5 w-3.5 text-slate-300" aria-hidden="true" />
           <span className="font-medium text-slate-700" aria-current="page">Users</span>
         </nav>
-        <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-          <div className="flex items-center gap-4">
+        <div className="mb-8 flex flex-col gap-[16px] sm:flex-row sm:items-end sm:justify-between">
+          <div className="flex items-center gap-[16px]">
             <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand-navy text-white shadow-xs shadow-brand-navy/30" aria-hidden="true">
               <Users className="h-5 w-5" />
             </span>
@@ -193,9 +193,9 @@ export default function UsersPage() {
         </div>
 
         {stats && (
-          <div className="mb-6 grid grid-cols-2 gap-4 md:grid-cols-5">
+          <div className="mb-6 grid grid-cols-2 gap-[16px] md:grid-cols-5">
             {statCards.map((c) => (
-              <div key={c.key} className={cn(surface.card, 'relative overflow-hidden px-5 py-4')} data-testid={c.key}>
+              <div key={c.key} className={cn(surface.card, 'relative overflow-hidden px-[20px] py-[16px]')} data-testid={c.key}>
                 <span className={cn('absolute inset-x-0 top-0 h-0.5', c.accent)} aria-hidden="true" />
                 <p className="text-[13px] font-medium text-slate-500">{c.label}</p>
                 <p className="mt-1.5 text-2xl font-semibold tracking-tight tabular-nums text-slate-900">{c.value}</p>
@@ -205,7 +205,7 @@ export default function UsersPage() {
         )}
 
         <div className={cn(surface.card, 'overflow-hidden')}>
-          <div className="flex flex-wrap items-center gap-3 border-b border-slate-100 px-4 py-4 sm:px-5">
+          <div className="flex flex-wrap items-center gap-[12px] border-b border-slate-100 px-[16px] py-[16px] sm:px-5">
             <SearchInput
               value={searchTerm}
               onChange={setSearchTerm}
@@ -235,7 +235,7 @@ export default function UsersPage() {
           </div>
 
           {isLoading ? (
-            <div className="p-4"><TableSkeleton rows={6} columns={6} label="Loading users" /></div>
+            <div className="p-[16px]"><TableSkeleton rows={6} columns={6} label="Loading users" /></div>
           ) : users.length === 0 ? (
             <EmptyState
               icon={<Users />}
@@ -263,7 +263,7 @@ export default function UsersPage() {
                   {users.map((user) => (
                     <tr key={user.id} className={table.row} data-testid={`row-user-${user.id}`}>
                       <td className={table.td}>
-                        <div className="flex items-center gap-3">
+                        <div className="flex items-center gap-[12px]">
                           <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-navy/[0.07] text-xs font-semibold text-brand-navy ring-1 ring-inset ring-brand-navy/10" aria-hidden="true">
                             {initialsOf(user)}
                           </span>
@@ -341,7 +341,7 @@ export default function UsersPage() {
               <Input id={id} type="email" value={newUser.email} onChange={(e) => setNewUser({ ...newUser, email: e.target.value })} required autoFocus data-testid="input-user-email" />
             )}
           </Field>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-[16px] sm:grid-cols-2">
             <Field label="First Name" optional>
               {({ id }) => (
                 <Input id={id} type="text" value={newUser.firstName} onChange={(e) => setNewUser({ ...newUser, firstName: e.target.value })} data-testid="input-user-firstname" />

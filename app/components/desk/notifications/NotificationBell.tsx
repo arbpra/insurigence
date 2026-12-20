@@ -103,23 +103,23 @@ export function NotificationBell({ href, tone = 'light' }: { href: string; tone?
       </button>
       {open && (
         <div className="absolute right-0 mt-2 w-[min(24rem,calc(100vw-2rem))] bg-white border border-slate-200/80 rounded-xl shadow-pop z-50 overflow-hidden animate-in fade-in-0 zoom-in-95 slide-in-from-top-1 duration-150" role="dialog" aria-label="Notifications">
-          <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100">
+          <div className="flex items-center justify-between px-[16px] py-[12px] border-b border-slate-100">
             <p className="text-sm font-semibold text-slate-800">Notifications</p>
             {unread > 0 && <button onClick={markAll} className="text-xs text-slate-600 hover:text-slate-900 underline">Mark all as read</button>}
           </div>
           <div className="max-h-96 overflow-y-auto">
-            {error && <p className="px-4 py-3 text-sm text-red-600" role="alert">{error}</p>}
+            {error && <p className="px-[16px] py-[12px] text-sm text-red-600" role="alert">{error}</p>}
             {!error && !items && (
-              <div className="space-y-3 px-4 py-4" role="status" aria-label="Loading">
+              <div className="space-y-3 px-[16px] py-[16px]" role="status" aria-label="Loading">
                 {[0, 1, 2].map((i) => <div key={i} className="space-y-1.5"><div className="ui-skeleton h-3.5 w-3/4" /><div className="ui-skeleton h-3 w-1/2" /></div>)}
               </div>
             )}
-            {items && items.length === 0 && <p className="px-4 py-8 text-sm text-slate-500 text-center">You&apos;re all caught up.</p>}
+            {items && items.length === 0 && <p className="px-[16px] py-8 text-sm text-slate-500 text-center">You&apos;re all caught up.</p>}
             {items?.map((item) => (
               <button
                 key={item.id}
                 onClick={() => openItem(item)}
-                className={`w-full text-left px-4 py-3 border-b border-slate-50 hover:bg-slate-50 ${item.read ? '' : 'bg-sky-50/60'}`}
+                className={`w-full text-left px-[16px] py-[12px] border-b border-slate-50 hover:bg-slate-50 ${item.read ? '' : 'bg-sky-50/60'}`}
               >
                 <div className="flex items-start gap-2">
                   {!item.read && <span className="mt-1.5 w-2 h-2 rounded-full bg-sky-600 shrink-0" aria-label="Unread" />}
@@ -132,7 +132,7 @@ export function NotificationBell({ href, tone = 'light' }: { href: string; tone?
               </button>
             ))}
           </div>
-          <Link href={href} onClick={() => setOpen(false)} className="block border-t border-slate-100 bg-slate-50/60 px-4 py-2.5 text-center text-sm font-medium text-slate-700 hover:bg-slate-100">
+          <Link href={href} onClick={() => setOpen(false)} className="block border-t border-slate-100 bg-slate-50/60 px-[16px] py-2.5 text-center text-sm font-medium text-slate-700 hover:bg-slate-100">
             See all and choose how you&apos;re told
           </Link>
         </div>

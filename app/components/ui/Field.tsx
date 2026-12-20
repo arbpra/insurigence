@@ -61,7 +61,7 @@ type CheckboxProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'type'> & { lab
 /** A checkbox with its label (and optional description) beside it. */
 export const Checkbox = forwardRef<HTMLInputElement, CheckboxProps>(function Checkbox({ label, description, className, ...rest }, ref) {
   return (
-    <label className={cn('flex items-start gap-3 cursor-pointer select-none', rest.disabled && 'cursor-not-allowed opacity-60', className)}>
+    <label className={cn('flex items-start gap-[12px] cursor-pointer select-none', rest.disabled && 'cursor-not-allowed opacity-60', className)}>
       <input ref={ref} type="checkbox" className={cn(field.checkbox, 'mt-0.5 shrink-0')} {...rest} />
       <span className="min-w-0">
         <span className="block text-sm font-medium text-slate-800">{label}</span>
@@ -84,7 +84,7 @@ interface SwitchProps {
 export function Switch({ checked, onChange, label, description, disabled, testId }: SwitchProps) {
   const id = useId();
   return (
-    <div className={cn('flex items-start justify-between gap-4', disabled && 'opacity-60')}>
+    <div className={cn('flex items-start justify-between gap-[16px]', disabled && 'opacity-60')}>
       <div className="min-w-0">
         <label htmlFor={id} className="block text-sm font-medium text-slate-800 cursor-pointer">{label}</label>
         {description && <p className="text-xs leading-5 text-slate-500 mt-0.5">{description}</p>}

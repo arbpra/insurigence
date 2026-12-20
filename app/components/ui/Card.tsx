@@ -13,7 +13,7 @@ interface CardProps extends HTMLAttributes<HTMLDivElement> {
 export function Card({ padded = true, interactive, testId, className, children, ...rest }: CardProps) {
   return (
     <div
-      className={cn(interactive ? surface.cardInteractive : surface.card, padded && 'p-5 sm:p-6', className)}
+      className={cn(interactive ? surface.cardInteractive : surface.card, padded && 'p-[20px] sm:p-6', className)}
       data-testid={testId}
       {...rest}
     >
@@ -33,7 +33,7 @@ interface CardHeaderProps {
 /** A card's title row. Put it first inside a <Card>. */
 export function CardHeader({ title, description, actions, className }: CardHeaderProps) {
   return (
-    <div className={cn('mb-5 flex flex-wrap items-start justify-between gap-x-4 gap-y-2', className)}>
+    <div className={cn('mb-[20px] flex flex-wrap items-start justify-between gap-x-4 gap-y-2', className)}>
       <div className="min-w-0">
         <h2 className={text.h2}>{title}</h2>
         {description && <p className={cn(text.small, 'mt-1 max-w-prose')}>{description}</p>}

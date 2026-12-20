@@ -176,14 +176,14 @@ export default function AgenciesPage() {
 
   return (
     <div className="min-h-screen">
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 lg:py-10">
-        <nav aria-label="Breadcrumb" className="mb-3 text-sm text-slate-500">
+      <main className="max-w-7xl mx-auto px-[16px] sm:px-6 lg:px-8 py-8 lg:py-10">
+        <nav aria-label="Breadcrumb" className="mb-[12px] text-sm text-slate-500">
           <Link href="/super-admin" className="hover:text-slate-900 hover:underline underline-offset-4" data-testid="link-back">Super Admin</Link>
           <ChevronRight className="mx-1.5 inline h-3.5 w-3.5 text-slate-300" aria-hidden="true" />
           <span className="font-medium text-slate-700" aria-current="page">Agencies</span>
         </nav>
-        <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-          <div className="flex items-center gap-4">
+        <div className="mb-8 flex flex-col gap-[16px] sm:flex-row sm:items-end sm:justify-between">
+          <div className="flex items-center gap-[16px]">
             <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand-navy text-white shadow-xs shadow-brand-navy/30" aria-hidden="true">
               <Building2 className="h-5 w-5" />
             </span>
@@ -198,12 +198,12 @@ export default function AgenciesPage() {
         </div>
 
         {createdAgency && (
-          <div className={cn(surface.success, 'mb-6 flex items-start gap-3 animate-in fade-in-0 slide-in-from-top-1 duration-200')} role="status">
+          <div className={cn(surface.success, 'mb-6 flex items-start gap-[12px] animate-in fade-in-0 slide-in-from-top-1 duration-200')} role="status">
             <CheckCircle className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" aria-hidden="true" />
             <div className="flex-1">
               <h3 className="font-semibold">Agency Created Successfully</h3>
               <p className="mt-0.5"><span className="font-medium">{createdAgency.name}</span> has been created.</p>
-              <div className="mt-3 flex flex-wrap gap-2">
+              <div className="mt-[12px] flex flex-wrap gap-2">
                 <Button size="sm" href={`/super-admin/agencies/${createdAgency.id}`} testId="link-manage-agency">Manage Agency</Button>
                 <Button size="sm" variant="ghost" onClick={() => setCreatedAgency(null)}>Dismiss</Button>
               </div>
@@ -212,7 +212,7 @@ export default function AgenciesPage() {
         )}
 
         <div className={cn(surface.card, 'overflow-hidden')}>
-          <div className="flex flex-wrap items-center gap-3 border-b border-slate-100 px-4 py-4 sm:px-5">
+          <div className="flex flex-wrap items-center gap-[12px] border-b border-slate-100 px-[16px] py-[16px] sm:px-5">
             <SearchInput
               value={searchTerm}
               onChange={setSearchTerm}
@@ -243,7 +243,7 @@ export default function AgenciesPage() {
           </div>
 
           {isLoading ? (
-            <div className="p-4"><TableSkeleton rows={6} columns={6} label="Loading agencies" /></div>
+            <div className="p-[16px]"><TableSkeleton rows={6} columns={6} label="Loading agencies" /></div>
           ) : filteredAgencies.length === 0 ? (
             <EmptyState
               icon={<Building2 />}
@@ -274,7 +274,7 @@ export default function AgenciesPage() {
                     return (
                       <tr key={agency.id} className={cn(table.row, 'group')} data-testid={`row-agency-${agency.id}`}>
                         <td className={table.td}>
-                          <div className="flex items-center gap-3">
+                          <div className="flex items-center gap-[12px]">
                             <span
                               className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-sm font-semibold text-white shadow-xs"
                               style={{ backgroundColor: agency.brandPrimaryColor || '#0D2137' }}
@@ -341,7 +341,7 @@ export default function AgenciesPage() {
         )}
       >
         <form
-          className="grid grid-cols-1 gap-4 sm:grid-cols-3"
+          className="grid grid-cols-1 gap-[16px] sm:grid-cols-3"
           onSubmit={(e) => { e.preventDefault(); createAgency(); }}
         >
           <Field label="Agency Name" className="sm:col-span-2">

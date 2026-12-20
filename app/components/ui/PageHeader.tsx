@@ -18,7 +18,7 @@ export function PageHeader({ title, subtitle, actions, breadcrumbs }: PageHeader
   return (
     <div className="mb-8">
       {breadcrumbs && breadcrumbs.length > 0 && (
-        <nav aria-label="Breadcrumb" className="mb-3">
+        <nav aria-label="Breadcrumb" className="mb-[12px]">
           <ol className="flex flex-wrap items-center gap-1.5 text-sm text-slate-500">
             {breadcrumbs.map((c, i) => {
               const last = i === breadcrumbs.length - 1;
@@ -34,13 +34,13 @@ export function PageHeader({ title, subtitle, actions, breadcrumbs }: PageHeader
           </ol>
         </nav>
       )}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+      <div className="flex flex-col gap-[16px] sm:flex-row sm:items-end sm:justify-between">
         <div className="min-w-0">
           <h1 className={text.h1} data-testid="page-title">{title}</h1>
           {subtitle && <p className={`${text.subtitle} mt-1.5 max-w-3xl`} data-testid="page-subtitle">{subtitle}</p>}
         </div>
         {actions && (
-          <div className="flex flex-wrap items-center gap-3 shrink-0" data-testid="page-actions">
+          <div className="flex flex-wrap items-center gap-[12px] shrink-0" data-testid="page-actions">
             {actions}
           </div>
         )}

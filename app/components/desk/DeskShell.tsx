@@ -83,8 +83,8 @@ export function DeskShell({ area, access, identity, embedded = false, children }
         data-testid="desk-sidebar"
       >
         <div className={`flex h-full flex-col ${embedded ? '' : 'lg:sticky lg:top-0 lg:h-screen'}`}>
-          <div className={`flex h-16 items-center justify-between gap-2 border-b border-slate-100 ${collapsed ? 'px-4 lg:justify-center lg:px-0' : 'px-5'}`}>
-            <div className="flex min-w-0 items-center gap-3">
+          <div className={`flex h-16 items-center justify-between gap-2 border-b border-slate-100 ${collapsed ? 'px-[16px] lg:justify-center lg:px-0' : 'px-[20px]'}`}>
+            <div className="flex min-w-0 items-center gap-[12px]">
               <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-navy text-white shadow-xs shadow-brand-navy/30" aria-hidden="true">
                 <Inbox className="h-[1.125rem] w-[1.125rem]" />
               </span>
@@ -100,8 +100,8 @@ export function DeskShell({ area, access, identity, embedded = false, children }
             </button>
           </div>
 
-          <nav className="flex-1 space-y-0.5 overflow-y-auto px-3 py-4" aria-label={AREA_TITLES[area]}>
-            <p className={`px-3 pb-2 text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-400 ${narrow}`} aria-hidden="true">Menu</p>
+          <nav className="flex-1 space-y-0.5 overflow-y-auto px-[12px] py-[16px]" aria-label={AREA_TITLES[area]}>
+            <p className={`px-[12px] pb-2 text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-400 ${narrow}`} aria-hidden="true">Menu</p>
             {items.map((item) => {
               const Icon = ICONS[item.icon];
               const active = isActivePath(pathname, item.href);
@@ -113,7 +113,7 @@ export function DeskShell({ area, access, identity, embedded = false, children }
                   aria-current={active ? 'page' : undefined}
                   title={collapsed ? item.label : undefined}
                   data-testid={`desk-nav-${item.href.split('/').filter(Boolean).join('-')}`}
-                  className={`group relative flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium
+                  className={`group relative flex items-center gap-[12px] rounded-lg px-[12px] py-2 text-sm font-medium
                     ${collapsed ? 'lg:justify-center lg:px-0' : ''}
                     ${active ? 'bg-brand-navy text-white shadow-xs shadow-brand-navy/25' : 'text-slate-600 hover:bg-slate-100/80 hover:text-slate-900'}`}
                 >
@@ -125,14 +125,14 @@ export function DeskShell({ area, access, identity, embedded = false, children }
           </nav>
 
           {others.length > 0 && (
-            <div className="space-y-0.5 border-t border-slate-100 px-3 py-3">
-              <p className={`px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-400 ${narrow}`} aria-hidden="true">Switch to</p>
+            <div className="space-y-0.5 border-t border-slate-100 px-[12px] py-[12px]">
+              <p className={`px-[12px] pb-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-400 ${narrow}`} aria-hidden="true">Switch to</p>
               {others.map((link) => (
                 <Link
                   key={link.href}
                   href={link.href}
                   title={collapsed ? link.label : undefined}
-                  className={`flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm text-slate-500 hover:bg-slate-100/80 hover:text-slate-800 ${collapsed ? 'lg:justify-center lg:px-0' : ''}`}
+                  className={`flex items-center justify-between gap-2 rounded-lg px-[12px] py-2 text-sm text-slate-500 hover:bg-slate-100/80 hover:text-slate-800 ${collapsed ? 'lg:justify-center lg:px-0' : ''}`}
                 >
                   <span className={`truncate ${narrow}`}>{link.label}</span>
                   <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
@@ -141,11 +141,11 @@ export function DeskShell({ area, access, identity, embedded = false, children }
             </div>
           )}
 
-          <div className="hidden border-t border-slate-100 p-3 lg:block">
+          <div className="hidden border-t border-slate-100 p-[12px] lg:block">
             <button
               type="button"
               onClick={toggleCollapsed}
-              className={`flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-slate-500 hover:bg-slate-100/80 hover:text-slate-800 ${collapsed ? 'justify-center px-0' : ''}`}
+              className={`flex w-full items-center gap-2 rounded-lg px-[12px] py-2 text-sm text-slate-500 hover:bg-slate-100/80 hover:text-slate-800 ${collapsed ? 'justify-center px-0' : ''}`}
               aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
               aria-pressed={collapsed}
               data-testid="desk-sidebar-collapse"
@@ -157,7 +157,7 @@ export function DeskShell({ area, access, identity, embedded = false, children }
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className={`sticky top-0 z-30 flex h-16 items-center justify-between border-b border-slate-200/80 bg-white/85 px-4 backdrop-blur supports-[backdrop-filter]:bg-white/75 lg:px-8 ${embedded ? 'lg:hidden' : ''}`}>
+        <header className={`sticky top-0 z-30 flex h-16 items-center justify-between border-b border-slate-200/80 bg-white/85 px-[16px] backdrop-blur supports-[backdrop-filter]:bg-white/75 lg:px-8 ${embedded ? 'lg:hidden' : ''}`}>
           <button className="-ml-2 rounded-lg p-2 text-slate-600 hover:bg-slate-100 lg:hidden" onClick={() => setOpen(true)} aria-label="Open menu" aria-expanded={open} data-testid="desk-menu-button">
             <Menu className="h-5 w-5" />
           </button>
@@ -180,7 +180,7 @@ export function DeskShell({ area, access, identity, embedded = false, children }
             </div>
           )}
         </header>
-        <main className="flex-1 overflow-auto px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+        <main className="flex-1 overflow-auto px-[16px] py-6 sm:px-6 lg:px-8 lg:py-8">
           <div className="mx-auto max-w-6xl">{children}</div>
         </main>
       </div>
