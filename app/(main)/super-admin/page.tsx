@@ -3,7 +3,10 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { useAdminAuth } from './layout';
-import { ArrowRight } from 'lucide-react';
+import {
+  Activity, ArrowDownRight, ArrowRight, ArrowUpRight, Building2, FileText, ScanSearch, Send, UserCheck, UserPlus, Users,
+  type LucideIcon,
+} from 'lucide-react';
 import LeadDetailsModal from '@/components/LeadDetailsModal';
 import { EmptyState, Skeleton, badgeClass, cn, dotClass, surface, table, text, type Tone } from '@/components/ui';
 
@@ -58,6 +61,18 @@ const STATUS_CONFIG: Record<string, { label: string; tone: Tone }> = {
   PRESENTED: { label: 'Proposal Sent', tone: 'green' },
   BOUND: { label: 'Bound', tone: 'mint' },
   LOST: { label: 'Lost', tone: 'red' },
+};
+
+/** Icon, tile and corner glow for each KPI card. */
+const CARD_LOOK: Record<string, { icon: LucideIcon; tile: string; glow: string }> = {
+  'NEW LEADS': { icon: UserPlus, tile: 'bg-blue-50 text-blue-600 ring-blue-600/10', glow: 'bg-blue-400/20' },
+  EVALUATED: { icon: ScanSearch, tile: 'bg-violet-50 text-violet-600 ring-violet-600/10', glow: 'bg-violet-400/20' },
+  QUOTED: { icon: FileText, tile: 'bg-amber-50 text-amber-600 ring-amber-600/10', glow: 'bg-amber-400/20' },
+  'PROPOSALS SENT': { icon: Send, tile: 'bg-brand-mint/15 text-brand-mint-text ring-brand-mint/25', glow: 'bg-brand-mint/25' },
+  'TOTAL AGENCIES': { icon: Building2, tile: 'bg-brand-navy/[0.07] text-brand-navy ring-brand-navy/10', glow: 'bg-brand-navy/10' },
+  'ACTIVE AGENCIES': { icon: Activity, tile: 'bg-emerald-50 text-emerald-600 ring-emerald-600/10', glow: 'bg-emerald-400/20' },
+  'TOTAL USERS': { icon: Users, tile: 'bg-sky-50 text-sky-600 ring-sky-600/10', glow: 'bg-sky-400/20' },
+  'ACTIVE USERS': { icon: UserCheck, tile: 'bg-rose-50 text-rose-600 ring-rose-600/10', glow: 'bg-rose-400/20' },
 };
 
 const ACTIVITY_LABEL: Record<string, string> = {
@@ -152,56 +167,48 @@ export default function SuperAdminHome() {
       value: kpis?.newLeadsLast30Days ?? 0,
       subtext: `${weeklyChange >= 0 ? '↑' : '↓'} ${Math.abs(weeklyChange)}% this week`,
       subtextClass: weeklyChange >= 0 ? 'text-emerald-600' : 'text-red-600',
-      accent: 'bg-blue-500',
     },
     {
       label: 'EVALUATED',
       value: kpis?.evaluationsLast30Days ?? 0,
       subtext: `${kpis?.awaitingReviewCount ?? 0} awaiting review`,
       subtextClass: 'text-slate-500',
-      accent: 'bg-violet-500',
     },
     {
       label: 'QUOTED',
       value: kpis?.quotedLeadsLast30Days ?? 0,
       subtext: '',
       subtextClass: 'text-slate-500',
-      accent: 'bg-amber-500',
     },
     {
       label: 'PROPOSALS SENT',
       value: kpis?.proposalsSentLast30Days ?? 0,
       subtext: `${kpis?.proposalsClosedThisWeek ?? 0} closed this week`,
       subtextClass: 'text-slate-500',
-      accent: 'bg-brand-mint',
     },
     {
       label: 'TOTAL AGENCIES',
       value: kpis?.totalAgencies ?? 0,
       subtext: `${kpis?.agenciesOnboardedThisWeek ?? 0} onboarded this week`,
       subtextClass: 'text-brand-mint-text',
-      accent: 'bg-brand-navy',
     },
     {
       label: 'ACTIVE AGENCIES',
       value: kpis?.activeAgencies ?? 0,
       subtext: 'Active in last 7 days',
       subtextClass: 'text-slate-500',
-      accent: 'bg-emerald-500',
     },
     {
       label: 'TOTAL USERS',
       value: kpis?.totalUsers ?? 0,
       subtext: 'Across all agencies',
       subtextClass: 'text-slate-500',
-      accent: 'bg-sky-500',
     },
     {
       label: 'ACTIVE USERS',
       value: kpis?.activeUsersLast7Days ?? 0,
       subtext: 'Logged in last 7 days',
       subtextClass: 'text-slate-500',
-      accent: 'bg-rose-500',
     },
   ];
 
@@ -223,19 +230,59 @@ export default function SuperAdminHome() {
           </div>
         </div>
 
-        {/* ── Stat cards ── */}
-        <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
-          {statCards.map((card) => (
-            <div key={card.label} className={cn(surface.card, 'relative overflow-hidden p-5')} data-testid={`kpi-${testKey(card.label)}`}>
-              <span className={cn('absolute inset-x-0 top-0 h-0.5', card.accent)} aria-hidden="true" />
-              <p className="text-[13px] font-medium text-slate-500">{label(card.label)}</p>
-              <div className="mt-2 text-[1.75rem] font-semibold leading-none tracking-tight tabular-nums text-slate-900" data-testid={`value-${testKey(card.label)}`}>
-                {isLoading ? <Skeleton className="h-7 w-14" /> : card.value}
-              </div>
-              {card.subtext && <p className={cn('mt-2 text-xs font-medium', card.subtextClass)}>{card.subtext}</p>}
+        {/* ── Stat cards, in two groups ── */}
+        {[
+          { title: 'Pipeline', note: 'Last 30 days', cards: statCards.slice(0, 4) },
+          { title: 'Platform', note: 'All agencies', cards: statCards.slice(4) },
+        ].map((group) => (
+          <section key={group.title} aria-labelledby={`kpi-group-${group.title}`}>
+            <div className="mb-3 flex items-baseline gap-2">
+              <h2 id={`kpi-group-${group.title}`} className="text-sm font-semibold text-slate-900">{group.title}</h2>
+              <span className="text-xs text-slate-400">{group.note}</span>
             </div>
-          ))}
-        </div>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+              {group.cards.map((card) => {
+                const look = CARD_LOOK[card.label];
+                const Icon = look.icon;
+                const isTrend = card.label === 'NEW LEADS';
+                return (
+                  <div
+                    key={card.label}
+                    className="group relative overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-5 shadow-card transition-[box-shadow,transform,border-color] duration-200 ease-out-soft hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-card-hover motion-reduce:transform-none"
+                    data-testid={`kpi-${testKey(card.label)}`}
+                  >
+                    <span className={cn('pointer-events-none absolute -right-8 -top-10 h-28 w-28 rounded-full blur-2xl opacity-70 transition-opacity duration-300 group-hover:opacity-100', look.glow)} aria-hidden="true" />
+                    <div className="relative flex items-start justify-between gap-3">
+                      <p className="pt-1 text-[13px] font-medium text-slate-500">{label(card.label)}</p>
+                      <span className={cn('flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ring-1 ring-inset', look.tile)} aria-hidden="true">
+                        <Icon className="h-[1.125rem] w-[1.125rem]" />
+                      </span>
+                    </div>
+                    <div className="relative mt-3 text-[2rem] font-semibold leading-none tracking-tight tabular-nums text-slate-900" data-testid={`value-${testKey(card.label)}`}>
+                      {isLoading ? <Skeleton className="h-8 w-16" /> : card.value.toLocaleString('en-US')}
+                    </div>
+                    <div className="relative mt-3 flex min-h-[1.375rem] items-center gap-2 text-xs">
+                      {isLoading ? <Skeleton className="h-3 w-28" /> : isTrend ? (
+                        <>
+                          <span className={cn('inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 font-semibold ring-1 ring-inset',
+                            weeklyChange >= 0 ? 'bg-emerald-50 text-emerald-700 ring-emerald-600/15' : 'bg-rose-50 text-rose-700 ring-rose-600/15')}>
+                            {weeklyChange >= 0 ? <ArrowUpRight className="h-3 w-3" aria-hidden="true" /> : <ArrowDownRight className="h-3 w-3" aria-hidden="true" />}
+                            {Math.abs(weeklyChange)}%
+                          </span>
+                          <span className="text-slate-500">this week vs last</span>
+                        </>
+                      ) : card.subtext ? (
+                        <span className={cn('font-medium', card.subtextClass)}>{card.subtext}</span>
+                      ) : (
+                        <span className="text-slate-400">In the last 30 days</span>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        ))}
 
         {/* ── Bottom panels ── */}
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
