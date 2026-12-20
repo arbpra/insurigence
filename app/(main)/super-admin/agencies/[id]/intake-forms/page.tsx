@@ -4,6 +4,9 @@ import { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import { useAdminAuth } from '../../../layout';
+import { CheckCircle, Code2, Copy, FileText, Globe, Link2, Lock, Plus, RefreshCw, Settings2, Trash2, X } from 'lucide-react';
+import { Modal, cn } from '@/components/ui';
+import { AdminHero, GgEmptyRow, GgLoading, GgPill, GgSwitch, HeroMark, PageWash, gg } from '@/components/admin/gg';
 
 interface IntakeForm {
   id: string;
@@ -215,11 +218,7 @@ export default function IntakeFormsPage() {
   };
 
   if (isLoading) {
-    return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
-        <div className="text-gray-500">Loading...</div>
-      </div>
-    );
+    return <GgLoading label="Loading intake forms" />;
   }
 
   const sampleDefinition = JSON.stringify({
@@ -237,338 +236,248 @@ export default function IntakeFormsPage() {
     ]
   }, null, 2);
 
-  return (
-    <div className="min-h-screen bg-gray-50">
-      <div className="max-w-5xl mx-auto px-4 py-8">
-        <div className="mb-6 flex items-center justify-between">
-          <div>
-            <Link href={`/super-admin/agencies/${agencyId}`} className="text-sm text-gray-500 hover:text-gray-700 mb-2 inline-block" data-testid="link-back">
-              Back to Agency
-            </Link>
-            <h1 className="text-2xl font-semibold text-gray-900">Intake Forms</h1>
-          </div>
-          <button
-            onClick={() => setShowCreate(!showCreate)}
-            className="px-4 py-2 text-sm font-medium text-white bg-blue-600 rounded-md hover:bg-blue-700"
-            data-testid="button-create"
-          >
-            Add Form
-          </button>
-        </div>
+  const modes: { id: 'STANDARD' | 'FLASH' | 'BOTH'; label: string; testId: string }[] = [
+    { id: 'STANDARD', label: 'Standard', testId: 'button-mode-standard' },
+    { id: 'FLASH', label: 'Flash', testId: 'button-mode-flash' },
+    { id: 'BOTH', label: 'Both', testId: 'button-mode-both' },
+  ];
 
+  return (
+    <div className={gg.page}>
+      <PageWash />
+      <AdminHero
+        crumbs={[
+          { label: 'Super Admin', href: '/super-admin' },
+          { label: 'Agencies', href: '/super-admin/agencies' },
+          { label: 'Agency', href: `/super-admin/agencies/${agencyId}`, testId: 'link-back' },
+          { label: 'Intake Forms' },
+        ]}
+        leading={<HeroMark icon={FileText} />}
+        title="Intake Forms"
+        subtitle="The forms insureds and staff fill in for this agency"
+        actions={
+          <button type="button" onClick={() => setShowCreate(!showCreate)} className={showCreate ? gg.btn.secondary : gg.btn.primary} data-testid="button-create" aria-expanded={showCreate}>
+            {showCreate ? <X className="h-4 w-4" aria-hidden="true" /> : <Plus className="h-4 w-4" aria-hidden="true" />}
+            {showCreate ? 'Close' : 'Add Form'}
+          </button>
+        }
+      />
+
+      <main className={cn(gg.wrap, 'space-y-8 pt-6 pb-12')}>
         {showCreate && (
-          <div className="bg-white rounded-lg border border-gray-200 p-4 mb-6">
-            <h3 className="text-sm font-medium text-gray-900 mb-3">New Intake Form</h3>
-            <div className="space-y-3">
+          <section className={cn(gg.card, gg.cardBody, 'animate-in fade-in-0 slide-in-from-top-2 duration-200')}>
+            <h2 className={cn(gg.h2, 'mb-6')}>New Intake Form</h2>
+            <div className="grid grid-cols-1 gap-[20px] md:grid-cols-[1fr_200px_140px]">
               <div>
-                <label className="block text-xs text-gray-500 mb-1">Form Name</label>
-                <input
-                  type="text"
-                  value={newForm.name}
-                  onChange={(e) => setNewForm({ ...newForm, name: e.target.value })}
-                  placeholder="e.g., Commercial GL Intake"
-                  className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  data-testid="input-name"
-                />
+                <label htmlFor="form-name" className={gg.label}>Form Name</label>
+                <input id="form-name" type="text" value={newForm.name} onChange={(e) => setNewForm({ ...newForm, name: e.target.value })} placeholder="e.g., Commercial GL Intake" className={gg.input} data-testid="input-name" />
               </div>
-              <div className="flex gap-3">
-                <select
-                  value={newForm.lob}
-                  onChange={(e) => setNewForm({ ...newForm, lob: e.target.value })}
-                  className="px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  data-testid="select-lob"
-                >
+              <div>
+                <label htmlFor="form-lob" className={gg.label}>Line of Business</label>
+                <select id="form-lob" value={newForm.lob} onChange={(e) => setNewForm({ ...newForm, lob: e.target.value })} className={gg.select} data-testid="select-lob">
                   <option value="COMMERCIAL_GL">Commercial GL</option>
                 </select>
-                <input
-                  type="text"
-                  value={newForm.version}
-                  onChange={(e) => setNewForm({ ...newForm, version: e.target.value })}
-                  placeholder="Version (e.g., 1.0)"
-                  className="w-24 px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  data-testid="input-version"
-                />
               </div>
               <div>
-                <label className="block text-xs text-gray-500 mb-1">Definition JSON</label>
-                <textarea
-                  value={newForm.definition}
-                  onChange={(e) => { setNewForm({ ...newForm, definition: e.target.value }); setParseError(''); }}
-                  placeholder={sampleDefinition}
-                  rows={10}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-md text-xs font-mono focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none"
-                  data-testid="input-definition"
-                />
-                {parseError && <p className="text-xs text-red-600 mt-1">{parseError}</p>}
+                <label htmlFor="form-version" className={gg.label}>Version</label>
+                <input id="form-version" type="text" value={newForm.version} onChange={(e) => setNewForm({ ...newForm, version: e.target.value })} placeholder="Version (e.g., 1.0)" className={gg.input} data-testid="input-version" />
               </div>
-              <button
-                onClick={createForm}
-                disabled={isCreating || !newForm.definition.trim()}
-                className="px-4 py-2 text-sm font-medium text-white bg-green-600 rounded-md hover:bg-green-700 disabled:opacity-50"
-                data-testid="button-save"
-              >
+            </div>
+            <div className="mt-[20px]">
+              <label htmlFor="form-definition" className={gg.label}>Definition JSON</label>
+              <textarea
+                id="form-definition"
+                value={newForm.definition}
+                onChange={(e) => { setNewForm({ ...newForm, definition: e.target.value }); setParseError(''); }}
+                placeholder={sampleDefinition}
+                rows={12}
+                className={cn(gg.textarea, 'bg-slate-50/60 font-mono text-xs', parseError && 'border-rose-300 focus:border-rose-500 focus:ring-rose-500/10')}
+                aria-invalid={!!parseError}
+                data-testid="input-definition"
+              />
+              {parseError && <p className="mb-0 mt-1.5 text-xs font-medium text-rose-600" role="alert">{parseError}</p>}
+            </div>
+            <div className="mt-8 flex justify-end gap-[12px] border-t border-slate-100 pt-6">
+              <button type="button" onClick={() => setShowCreate(false)} className={gg.btn.secondary}>Cancel</button>
+              <button type="button" onClick={createForm} disabled={isCreating || !newForm.definition.trim()} className={gg.btn.primary} data-testid="button-save">
                 {isCreating ? 'Adding...' : 'Add Form'}
               </button>
             </div>
-          </div>
+          </section>
         )}
 
-        <div className="bg-white rounded-lg border border-gray-200 overflow-hidden">
-          <table className="w-full">
-            <thead className="bg-gray-50 border-b border-gray-200">
-              <tr>
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Name / LOB</th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Version</th>
-                <th className="px-4 py-3 text-center text-xs font-medium text-gray-500 uppercase">Status</th>
-                <th className="px-4 py-3 text-center text-xs font-medium text-gray-500 uppercase">Public</th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Created</th>
-                <th className="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-200">
-              {forms.length === 0 ? (
+        <section className={gg.card}>
+          <div className={gg.cardHead}>
+            <h2 className={cn(gg.h2, 'flex items-center gap-[12px]')}>
+              <FileText className="h-6 w-6 text-amber-500" aria-hidden="true" />
+              Forms <span className="font-sans text-base font-medium text-slate-400">({forms.length})</span>
+            </h2>
+          </div>
+          <div className={gg.table.wrap}>
+            <table className={cn(gg.table.table, 'min-w-[720px]')}>
+              <thead>
                 <tr>
-                  <td colSpan={6} className="px-4 py-8 text-center text-gray-500">
-                    No intake forms yet. Add your first form above.
-                  </td>
+                  <th scope="col" className={gg.table.th}>Name / LOB</th>
+                  <th scope="col" className={gg.table.th}>Version</th>
+                  <th scope="col" className={cn(gg.table.th, 'text-center')}>Status</th>
+                  <th scope="col" className={cn(gg.table.th, 'text-center')}>Public</th>
+                  <th scope="col" className={gg.table.th}>Created</th>
+                  <th scope="col" className={cn(gg.table.th, 'text-right')}>Actions</th>
                 </tr>
-              ) : (
-                forms.map((form) => (
-                  <tr key={form.id} className="hover:bg-gray-50" data-testid={`row-form-${form.id}`}>
-                    <td className="px-4 py-3">
-                      <div className="font-medium text-gray-900">{form.name || 'Unnamed Form'}</div>
-                      <div className="text-xs text-gray-500">{form.lob}</div>
-                    </td>
-                    <td className="px-4 py-3 text-sm text-gray-600">{form.version}</td>
-                    <td className="px-4 py-3 text-center">
-                      <button
-                        onClick={() => toggleActive(form.id, form.isActive)}
-                        className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${
-                          form.isActive ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-600'
-                        }`}
-                        data-testid={`button-toggle-${form.id}`}
-                      >
-                        {form.isActive ? 'Active' : 'Inactive'}
-                      </button>
-                    </td>
-                    <td className="px-4 py-3 text-center">
-                      <button
-                        onClick={() => fetchPublicSettings(form.id)}
-                        className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${
-                          form.isPublic ? 'bg-blue-100 text-blue-800' : 'bg-gray-100 text-gray-600'
-                        }`}
-                        data-testid={`button-public-${form.id}`}
-                      >
-                        {form.isPublic ? 'Public' : 'Private'}
-                      </button>
-                    </td>
-                    <td className="px-4 py-3 text-sm text-gray-500">
-                      {new Date(form.createdAt).toLocaleDateString()}
-                    </td>
-                    <td className="px-4 py-3 text-right space-x-2">
-                      <button
-                        onClick={() => fetchPublicSettings(form.id)}
-                        className="text-xs font-medium text-blue-600 hover:text-blue-800"
-                        data-testid={`button-settings-${form.id}`}
-                      >
-                        Settings
-                      </button>
-                      <button
-                        onClick={() => deleteForm(form.id)}
-                        className="text-xs font-medium text-red-600 hover:text-red-800"
-                        data-testid={`button-delete-${form.id}`}
-                      >
-                        Delete
-                      </button>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-
-        {/* Public Settings Modal */}
-        {selectedFormId && (
-          <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-            <div className="bg-white rounded-lg shadow-xl w-full max-w-lg mx-4">
-              <div className="px-6 py-4 border-b border-gray-200 flex items-center justify-between">
-                <h3 className="text-lg font-semibold text-gray-900">Public Access Settings</h3>
-                <button
-                  onClick={closePublicSettings}
-                  className="text-gray-400 hover:text-gray-600"
-                  data-testid="button-close-modal"
-                >
-                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                  </svg>
-                </button>
-              </div>
-              
-              <div className="px-6 py-4">
-                {isLoadingPublic ? (
-                  <div className="text-center py-8 text-gray-500">Loading...</div>
-                ) : publicSettings ? (
-                  <div className="space-y-6">
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <h4 className="font-medium text-gray-900">Allow Public Submissions</h4>
-                        <p className="text-sm text-gray-500">Enable external users to submit this form via a secure link</p>
-                      </div>
-                      <button
-                        onClick={() => togglePublicAccess(!publicSettings.isPublic)}
-                        className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
-                          publicSettings.isPublic ? 'bg-blue-600' : 'bg-gray-200'
-                        }`}
-                        data-testid="toggle-public-access"
-                      >
-                        <span
-                          className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
-                            publicSettings.isPublic ? 'translate-x-6' : 'translate-x-1'
-                          }`}
-                        />
-                      </button>
-                    </div>
-
-                    {/* Presentation Mode Section */}
-                    <div className="border-t border-gray-200 pt-6">
-                      <h4 className="font-medium text-gray-900 mb-3">Presentation Mode</h4>
-                      <div className="grid grid-cols-3 gap-2 mb-4">
-                        <button
-                          onClick={() => updatePresentationMode('STANDARD')}
-                          className={`px-3 py-2 text-sm font-medium rounded-md border transition-colors ${
-                            publicSettings.presentationMode === 'STANDARD'
-                              ? 'bg-blue-600 text-white border-blue-600'
-                              : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50'
-                          }`}
-                          data-testid="button-mode-standard"
-                        >
-                          Standard
-                        </button>
-                        <button
-                          onClick={() => updatePresentationMode('FLASH')}
-                          className={`px-3 py-2 text-sm font-medium rounded-md border transition-colors ${
-                            publicSettings.presentationMode === 'FLASH'
-                              ? 'bg-blue-600 text-white border-blue-600'
-                              : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50'
-                          }`}
-                          data-testid="button-mode-flash"
-                        >
-                          Flash
-                        </button>
-                        <button
-                          onClick={() => updatePresentationMode('BOTH')}
-                          className={`px-3 py-2 text-sm font-medium rounded-md border transition-colors ${
-                            publicSettings.presentationMode === 'BOTH'
-                              ? 'bg-blue-600 text-white border-blue-600'
-                              : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50'
-                          }`}
-                          data-testid="button-mode-both"
-                        >
-                          Both
-                        </button>
-                      </div>
-                      <p className="text-xs text-gray-500 mb-4">
-                        {publicSettings.presentationMode === 'STANDARD' && 'Show all questions on one page'}
-                        {publicSettings.presentationMode === 'FLASH' && 'Show one question at a time (flash-card style)'}
-                        {publicSettings.presentationMode === 'BOTH' && 'Allow user to choose between modes'}
-                      </p>
-
-                      {(publicSettings.presentationMode === 'BOTH' || publicSettings.allowModeToggle) && (
-                        <div className="flex items-center justify-between py-3 px-3 bg-gray-50 rounded-md">
-                          <div>
-                            <span className="text-sm font-medium text-gray-700">Allow Mode Toggle</span>
-                            <p className="text-xs text-gray-500">Let users switch between modes</p>
-                          </div>
-                          <button
-                            onClick={() => updateAllowModeToggle(!publicSettings.allowModeToggle)}
-                            className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
-                              publicSettings.allowModeToggle ? 'bg-blue-600' : 'bg-gray-200'
-                            }`}
-                            data-testid="toggle-allow-mode-toggle"
-                          >
-                            <span
-                              className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
-                                publicSettings.allowModeToggle ? 'translate-x-6' : 'translate-x-1'
-                              }`}
-                            />
-                          </button>
-                        </div>
-                      )}
-                    </div>
-
-                    {publicSettings.isPublic && publicSettings.publicUrl && (
-                      <>
-                        <div className="border-t border-gray-200 pt-6">
-                          <label className="block text-sm font-medium text-gray-700 mb-2">Public Link</label>
-                          <div className="flex gap-2">
-                            <input
-                              type="text"
-                              readOnly
-                              value={publicSettings.publicUrl}
-                              className="flex-1 px-3 py-2 text-sm bg-gray-50 border border-gray-300 rounded-md"
-                              data-testid="input-public-url"
-                            />
-                            <button
-                              onClick={() => copyToClipboard(publicSettings.publicUrl!, 'url')}
-                              className="px-3 py-2 text-sm font-medium text-white bg-blue-600 rounded-md hover:bg-blue-700"
-                              data-testid="button-copy-url"
-                            >
-                              {copySuccess === 'url' ? 'Copied!' : 'Copy'}
-                            </button>
-                          </div>
-                        </div>
-
-                        <div>
-                          <label className="block text-sm font-medium text-gray-700 mb-2">Embed Code</label>
-                          <div className="flex gap-2">
-                            <textarea
-                              readOnly
-                              value={publicSettings.embedCode || ''}
-                              rows={2}
-                              className="flex-1 px-3 py-2 text-xs font-mono bg-gray-50 border border-gray-300 rounded-md resize-none"
-                              data-testid="input-embed-code"
-                            />
-                            <button
-                              onClick={() => copyToClipboard(publicSettings.embedCode!, 'embed')}
-                              className="px-3 py-2 text-sm font-medium text-white bg-blue-600 rounded-md hover:bg-blue-700"
-                              data-testid="button-copy-embed"
-                            >
-                              {copySuccess === 'embed' ? 'Copied!' : 'Copy'}
-                            </button>
-                          </div>
-                        </div>
-
-                        <div className="pt-2 border-t border-gray-200">
-                          <button
-                            onClick={regenerateToken}
-                            className="text-sm font-medium text-orange-600 hover:text-orange-800"
-                            data-testid="button-regenerate-token"
-                          >
-                            Regenerate Link (invalidates current link)
-                          </button>
-                        </div>
-                      </>
-                    )}
-                  </div>
+              </thead>
+              <tbody>
+                {forms.length === 0 ? (
+                  <GgEmptyRow colSpan={6} icon={FileText} title="No intake forms yet" hint="Add your first form above." />
                 ) : (
-                  <div className="text-center py-8 text-gray-500">Failed to load settings</div>
+                  forms.map((form) => (
+                    <tr key={form.id} className={gg.table.row} data-testid={`row-form-${form.id}`}>
+                      <td className={gg.table.td}>
+                        <div className="font-semibold text-slate-900">{form.name || 'Unnamed Form'}</div>
+                        <div className="text-xs text-slate-500">{form.lob}</div>
+                      </td>
+                      <td className={gg.table.td}><GgPill tone="slate">v{form.version}</GgPill></td>
+                      <td className={cn(gg.table.td, 'text-center')}>
+                        <button
+                          type="button"
+                          onClick={() => toggleActive(form.id, form.isActive)}
+                          title={form.isActive ? 'Click to deactivate' : 'Click to activate'}
+                          className={cn('inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ring-inset transition-colors',
+                            form.isActive ? 'bg-emerald-50 text-brand-forest ring-emerald-600/15 hover:bg-emerald-100' : 'bg-slate-100 text-slate-600 ring-slate-500/15 hover:bg-slate-200')}
+                          data-testid={`button-toggle-${form.id}`}
+                        >
+                          {form.isActive && <CheckCircle className="h-3.5 w-3.5" aria-hidden="true" />}
+                          {form.isActive ? 'Active' : 'Inactive'}
+                        </button>
+                      </td>
+                      <td className={cn(gg.table.td, 'text-center')}>
+                        <button
+                          type="button"
+                          onClick={() => fetchPublicSettings(form.id)}
+                          className={cn('inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ring-inset transition-colors',
+                            form.isPublic ? 'bg-sky-50 text-sky-700 ring-sky-600/15 hover:bg-sky-100' : 'bg-slate-100 text-slate-600 ring-slate-500/15 hover:bg-slate-200')}
+                          data-testid={`button-public-${form.id}`}
+                        >
+                          {form.isPublic ? <Globe className="h-3.5 w-3.5" aria-hidden="true" /> : <Lock className="h-3.5 w-3.5" aria-hidden="true" />}
+                          {form.isPublic ? 'Public' : 'Private'}
+                        </button>
+                      </td>
+                      <td className={cn(gg.table.td, 'whitespace-nowrap text-slate-500')}>{new Date(form.createdAt).toLocaleDateString()}</td>
+                      <td className={cn(gg.table.td, 'text-right')}>
+                        <div className="inline-flex items-center gap-1">
+                          <button type="button" onClick={() => fetchPublicSettings(form.id)} className={gg.btn.link} data-testid={`button-settings-${form.id}`}>
+                            <Settings2 className="h-3.5 w-3.5" aria-hidden="true" />Settings
+                          </button>
+                          <button type="button" onClick={() => deleteForm(form.id)} className={gg.btn.danger} data-testid={`button-delete-${form.id}`}>
+                            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />Delete
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))
                 )}
-              </div>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </main>
 
-              <div className="px-6 py-4 border-t border-gray-200 flex justify-end">
-                <button
-                  onClick={closePublicSettings}
-                  className="px-4 py-2 text-sm font-medium text-gray-700 bg-gray-100 rounded-md hover:bg-gray-200"
-                  data-testid="button-done"
-                >
-                  Done
+      {/* Public Settings Modal */}
+      <Modal
+        open={!!selectedFormId}
+        onOpenChange={(o) => { if (!o) closePublicSettings(); }}
+        title="Public Access Settings"
+        description={publicSettings?.formName}
+        size="lg"
+        closeTestId="button-close-modal"
+        footer={<button type="button" onClick={closePublicSettings} className={gg.btn.primary} data-testid="button-done">Done</button>}
+      >
+        {isLoadingPublic && !publicSettings ? (
+          <div className="flex justify-center py-10" role="status" aria-label="Loading">
+            <div className="h-8 w-8 animate-spin rounded-full border-[3px] border-emerald-100 border-t-brand-forest" />
+          </div>
+        ) : publicSettings ? (
+          <div className={cn('space-y-6 transition-opacity', isLoadingPublic && 'pointer-events-none opacity-60')}>
+            <div className="flex items-start justify-between gap-[16px] rounded-2xl bg-slate-50/80 px-[20px] py-[16px] ring-1 ring-slate-200/70">
+              <div>
+                <p className={gg.h3}>Allow Public Submissions</p>
+                <p className={gg.hint}>Enable external users to submit this form via a secure link</p>
+              </div>
+              <GgSwitch checked={publicSettings.isPublic} onChange={(v) => togglePublicAccess(v)} label="Allow Public Submissions" testId="toggle-public-access" />
+            </div>
+
+            <div>
+              <p className={cn(gg.h3, 'mb-[12px]')}>Presentation Mode</p>
+              <div className="grid grid-cols-3 gap-1 rounded-full bg-slate-100/80 p-1" role="radiogroup" aria-label="Presentation Mode">
+                {modes.map((m) => {
+                  const on = publicSettings.presentationMode === m.id;
+                  return (
+                    <button
+                      key={m.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={on}
+                      onClick={() => updatePresentationMode(m.id)}
+                      className={cn('rounded-full px-[12px] py-2 text-sm font-medium transition-[background-color,color,box-shadow]',
+                        on ? 'bg-brand-forest text-white shadow-[0_6px_14px_-6px_rgb(15_91_62/0.6)]' : 'text-slate-600 hover:bg-white hover:text-slate-900')}
+                      data-testid={m.testId}
+                    >
+                      {m.label}
+                    </button>
+                  );
+                })}
+              </div>
+              <p className={gg.hint}>
+                {publicSettings.presentationMode === 'STANDARD' && 'Show all questions on one page'}
+                {publicSettings.presentationMode === 'FLASH' && 'Show one question at a time (flash-card style)'}
+                {publicSettings.presentationMode === 'BOTH' && 'Allow user to choose between modes'}
+              </p>
+
+              {(publicSettings.presentationMode === 'BOTH' || publicSettings.allowModeToggle) && (
+                <div className="mt-[16px] flex items-center justify-between gap-[16px] rounded-2xl bg-slate-50/80 px-[16px] py-[12px] ring-1 ring-slate-200/70">
+                  <div>
+                    <span className="text-sm font-medium text-slate-800">Allow Mode Toggle</span>
+                    <p className={cn(gg.hint, 'mt-0.5')}>Let users switch between modes</p>
+                  </div>
+                  <GgSwitch checked={publicSettings.allowModeToggle} onChange={(v) => updateAllowModeToggle(v)} label="Allow Mode Toggle" testId="toggle-allow-mode-toggle" />
+                </div>
+              )}
+            </div>
+
+            {publicSettings.isPublic && publicSettings.publicUrl && (
+              <div className="space-y-[20px] border-t border-slate-100 pt-6">
+                <div>
+                  <label htmlFor="public-url" className={cn(gg.label, 'flex items-center gap-1.5')}><Link2 className="h-4 w-4 text-slate-400" aria-hidden="true" />Public Link</label>
+                  <div className="flex gap-2">
+                    <input id="public-url" type="text" readOnly value={publicSettings.publicUrl} className={cn(gg.input, 'flex-1 bg-slate-50')} data-testid="input-public-url" />
+                    <button type="button" onClick={() => copyToClipboard(publicSettings.publicUrl!, 'url')} className={gg.btn.primary} data-testid="button-copy-url">
+                      {copySuccess === 'url' ? <CheckCircle className="h-4 w-4" aria-hidden="true" /> : <Copy className="h-4 w-4" aria-hidden="true" />}
+                      {copySuccess === 'url' ? 'Copied!' : 'Copy'}
+                    </button>
+                  </div>
+                </div>
+
+                <div>
+                  <label htmlFor="embed-code" className={cn(gg.label, 'flex items-center gap-1.5')}><Code2 className="h-4 w-4 text-slate-400" aria-hidden="true" />Embed Code</label>
+                  <div className="flex gap-2">
+                    <textarea id="embed-code" readOnly value={publicSettings.embedCode || ''} rows={2} className={cn(gg.textarea, 'flex-1 resize-none bg-slate-50 font-mono text-xs')} data-testid="input-embed-code" />
+                    <button type="button" onClick={() => copyToClipboard(publicSettings.embedCode!, 'embed')} className={cn(gg.btn.primary, 'self-start')} data-testid="button-copy-embed">
+                      {copySuccess === 'embed' ? <CheckCircle className="h-4 w-4" aria-hidden="true" /> : <Copy className="h-4 w-4" aria-hidden="true" />}
+                      {copySuccess === 'embed' ? 'Copied!' : 'Copy'}
+                    </button>
+                  </div>
+                </div>
+
+                <button type="button" onClick={regenerateToken} className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-sm font-semibold text-amber-700 hover:bg-amber-50" data-testid="button-regenerate-token">
+                  <RefreshCw className="h-4 w-4" aria-hidden="true" />
+                  Regenerate Link (invalidates current link)
                 </button>
               </div>
-            </div>
+            )}
           </div>
+        ) : (
+          <div className="py-10 text-center text-slate-500">Failed to load settings</div>
         )}
-      </div>
+      </Modal>
     </div>
   );
 }

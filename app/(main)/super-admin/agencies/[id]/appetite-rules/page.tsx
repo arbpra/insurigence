@@ -4,6 +4,12 @@ import { useEffect, useState } from 'react';
 import { useParams, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { useAdminAuth } from '../../../layout';
+import { Ban, CheckCircle, Factory, MapPin, Pencil, Plus, ShieldCheck, SlidersHorizontal, Trash2, TrendingUp, X } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
+import { cn } from '@/components/ui';
+import { AdminHero, GgEmptyRow, GgLoading, GgNote, GgPill, HeroMark, PageWash, gg } from '@/components/admin/gg';
+
+type ListField = 'allowedIndustries' | 'excludedIndustries' | 'allowedStates' | 'excludedStates';
 
 interface Carrier {
   id: string;
@@ -217,53 +223,97 @@ export default function AppetiteRulesPage() {
     : rules;
 
   if (isLoading) {
-    return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
-        <div className="text-gray-500">Loading...</div>
-      </div>
-    );
+    return <GgLoading label="Loading appetite rules" />;
   }
 
   const selectedCarrier = carriers.find(c => c.id === formData.carrierId);
 
+  /** A box of toggle chips; allowed picks are green, excluded picks are rose. */
+  const chipBox = (field: ListField, items: { label: string; value: string }[], label: string, kind: 'allow' | 'exclude', scroll = false) => (
+    <div>
+      <p className="mb-2 text-xs font-semibold text-slate-600">{label}</p>
+      <div className={cn('flex flex-wrap gap-1.5 rounded-2xl bg-slate-50/80 p-[12px] ring-1 ring-slate-200/70', scroll && 'max-h-40 overflow-y-auto')} role="group" aria-label={label}>
+        {items.map(({ label: l, value }) => {
+          const on = formData[field].includes(value);
+          return (
+            <button
+              key={`${field}-${value}`}
+              type="button"
+              aria-pressed={on}
+              onClick={() => toggleArrayItem(field, value)}
+              className={cn('rounded-full px-2.5 py-1 text-xs font-medium ring-1 ring-inset transition-colors',
+                on
+                  ? kind === 'allow' ? 'bg-brand-forest text-white ring-brand-forest' : 'bg-rose-600 text-white ring-rose-600'
+                  : 'bg-white text-slate-600 ring-slate-200 hover:bg-slate-100 hover:text-slate-900')}
+            >
+              {l}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+
+  const numberField = (key: 'minRevenue' | 'maxRevenue' | 'minEmployees' | 'maxEmployees' | 'minYearsInBusiness' | 'maxLossCount' | 'maxLossAmount', label: string, placeholder: string) => (
+    <div>
+      <label htmlFor={`rule-${key}`} className={gg.label}>{label}</label>
+      <input id={`rule-${key}`} type="number" value={formData[key]} onChange={(e) => setFormData({ ...formData, [key]: e.target.value })} placeholder={placeholder} className={gg.input} />
+    </div>
+  );
+
+  const group = (icon: LucideIcon, title: string, children: React.ReactNode) => {
+    const Icon = icon;
+    return (
+      <div className="border-t border-slate-100 pt-6">
+        <h3 className="mb-[16px] flex items-center gap-2 text-[15px] font-semibold text-slate-900">
+          <span className="flex h-7 w-7 items-center justify-center rounded-full bg-emerald-50 text-brand-forest" aria-hidden="true"><Icon className="h-4 w-4" /></span>
+          {title}
+        </h3>
+        {children}
+      </div>
+    );
+  };
+
+  const states = US_STATES.map((st) => ({ label: st, value: st }));
+  const industries = COMMON_INDUSTRIES.map((ind) => ({ label: ind, value: ind.toLowerCase() }));
+
   return (
-    <div className="min-h-screen bg-gray-50">
-      <div className="max-w-6xl mx-auto px-4 py-8">
-        <div className="mb-6 flex items-center justify-between">
-          <div>
-            <Link href={`/super-admin/agencies/${agencyId}/carriers`} className="text-sm text-gray-500 hover:text-gray-700 mb-2 inline-block" data-testid="link-back">
-              Back to Carriers
-            </Link>
-            <h1 className="text-2xl font-semibold text-gray-900">Appetite Rules</h1>
-            {filterCarrierId && selectedCarrier && (
-              <p className="text-sm text-gray-500 mt-1">Filtering by: {selectedCarrier.name}</p>
-            )}
-          </div>
+    <div className={gg.page}>
+      <PageWash />
+      <AdminHero
+        crumbs={[
+          { label: 'Super Admin', href: '/super-admin' },
+          { label: 'Agencies', href: '/super-admin/agencies' },
+          { label: 'Agency', href: `/super-admin/agencies/${agencyId}` },
+          { label: 'Carriers', href: `/super-admin/agencies/${agencyId}/carriers`, testId: 'link-back' },
+          { label: 'Appetite Rules' },
+        ]}
+        leading={<HeroMark icon={SlidersHorizontal} />}
+        title="Appetite Rules"
+        badges={filterCarrierId && selectedCarrier ? <GgPill tone="amber">{selectedCarrier.name}</GgPill> : undefined}
+        subtitle={filterCarrierId && selectedCarrier ? <>Filtering by: {selectedCarrier.name}</> : 'What each carrier will write, used when leads are evaluated'}
+        actions={
           <button
+            type="button"
             onClick={() => { setShowCreate(!showCreate); if (showCreate) { resetForm(); setEditingRule(null); } }}
-            className="px-4 py-2 text-sm font-medium text-white bg-[#0D2137] rounded-md hover:bg-[#0a3350]"
+            className={showCreate ? gg.btn.secondary : gg.btn.primary}
             data-testid="button-create"
           >
+            {showCreate ? <X className="h-4 w-4" aria-hidden="true" /> : <Plus className="h-4 w-4" aria-hidden="true" />}
             {showCreate ? 'Cancel' : 'Add Rule'}
           </button>
-        </div>
+        }
+      />
 
+      <main className={cn(gg.wrap, 'space-y-8 pt-6 pb-12')}>
         {showCreate && (
-          <div className="bg-white rounded-lg border border-gray-200 p-6 mb-6">
-            <h3 className="text-lg font-medium text-gray-900 mb-4">
-              {editingRule ? 'Edit Appetite Rule' : 'New Appetite Rule'}
-            </h3>
-            
-            <div className="grid grid-cols-2 gap-4 mb-6">
+          <section className={cn(gg.card, gg.cardBody, 'animate-in fade-in-0 slide-in-from-top-2 duration-200')}>
+            <h2 className={cn(gg.h2, 'mb-6')}>{editingRule ? 'Edit Appetite Rule' : 'New Appetite Rule'}</h2>
+
+            <div className="grid grid-cols-1 gap-[20px] pb-6 md:grid-cols-2">
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Carrier</label>
-                <select
-                  value={formData.carrierId}
-                  onChange={(e) => setFormData({ ...formData, carrierId: e.target.value })}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-[#00E6A7]"
-                  disabled={!!editingRule}
-                  data-testid="select-carrier"
-                >
+                <label htmlFor="rule-carrier" className={gg.label}>Carrier</label>
+                <select id="rule-carrier" value={formData.carrierId} onChange={(e) => setFormData({ ...formData, carrierId: e.target.value })} className={gg.select} disabled={!!editingRule} data-testid="select-carrier">
                   <option value="">Select Carrier</option>
                   {carriers.map((c) => (
                     <option key={c.id} value={c.id}>{c.name} ({c.marketType === 'STANDARD' ? 'Standard' : 'E&S'})</option>
@@ -271,320 +321,152 @@ export default function AppetiteRulesPage() {
                 </select>
               </div>
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Line of Business</label>
-                <select
-                  value={formData.lob}
-                  onChange={(e) => setFormData({ ...formData, lob: e.target.value })}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-[#00E6A7]"
-                  disabled={!!editingRule}
-                  data-testid="select-lob"
-                >
+                <label htmlFor="rule-lob" className={gg.label}>Line of Business</label>
+                <select id="rule-lob" value={formData.lob} onChange={(e) => setFormData({ ...formData, lob: e.target.value })} className={gg.select} disabled={!!editingRule} data-testid="select-lob">
                   <option value="COMMERCIAL_GL">Commercial GL</option>
                 </select>
               </div>
             </div>
 
-            <div className="border-t border-gray-200 pt-4 mb-4">
-              <h4 className="text-sm font-medium text-gray-900 mb-3">Geographic Restrictions</h4>
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-medium text-gray-600 mb-2">Allowed States (leave empty for all)</label>
-                  <div className="flex flex-wrap gap-1 max-h-32 overflow-y-auto border border-gray-200 rounded p-2">
-                    {US_STATES.map(state => (
-                      <button
-                        key={`allowed-${state}`}
-                        type="button"
-                        onClick={() => toggleArrayItem('allowedStates', state)}
-                        className={`px-2 py-0.5 text-xs rounded ${
-                          formData.allowedStates.includes(state)
-                            ? 'bg-green-100 text-green-800 font-medium'
-                            : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
-                        }`}
-                      >
-                        {state}
-                      </button>
-                    ))}
-                  </div>
+            <div className="space-y-6">
+              {group(MapPin, 'Geographic Restrictions', (
+                <div className="grid grid-cols-1 gap-[20px] lg:grid-cols-2">
+                  {chipBox('allowedStates', states, 'Allowed States (leave empty for all)', 'allow', true)}
+                  {chipBox('excludedStates', states, 'Excluded States', 'exclude', true)}
                 </div>
-                <div>
-                  <label className="block text-xs font-medium text-gray-600 mb-2">Excluded States</label>
-                  <div className="flex flex-wrap gap-1 max-h-32 overflow-y-auto border border-gray-200 rounded p-2">
-                    {US_STATES.map(state => (
-                      <button
-                        key={`excluded-${state}`}
-                        type="button"
-                        onClick={() => toggleArrayItem('excludedStates', state)}
-                        className={`px-2 py-0.5 text-xs rounded ${
-                          formData.excludedStates.includes(state)
-                            ? 'bg-red-100 text-red-800 font-medium'
-                            : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
-                        }`}
-                      >
-                        {state}
-                      </button>
-                    ))}
-                  </div>
+              ))}
+
+              {group(Factory, 'Industry Restrictions', (
+                <div className="grid grid-cols-1 gap-[20px] lg:grid-cols-2">
+                  {chipBox('allowedIndustries', industries, 'Allowed Industries (leave empty for all)', 'allow')}
+                  {chipBox('excludedIndustries', industries, 'Excluded Industries', 'exclude')}
                 </div>
+              ))}
+
+              {group(TrendingUp, 'Financial & Size Limits', (
+                <div className="grid grid-cols-2 gap-[16px] lg:grid-cols-4">
+                  {numberField('minRevenue', 'Min Revenue ($)', 'No min')}
+                  {numberField('maxRevenue', 'Max Revenue ($)', 'No max')}
+                  {numberField('minEmployees', 'Min Employees', 'No min')}
+                  {numberField('maxEmployees', 'Max Employees', 'No max')}
+                </div>
+              ))}
+
+              {group(ShieldCheck, 'Experience & Loss History', (
+                <div className="grid grid-cols-1 gap-[16px] sm:grid-cols-3">
+                  {numberField('minYearsInBusiness', 'Min Years in Business', 'No min')}
+                  {numberField('maxLossCount', 'Max Loss Count (5yr)', 'No max')}
+                  {numberField('maxLossAmount', 'Max Loss Amount ($, 5yr)', 'No max')}
+                </div>
+              ))}
+
+              <div className="border-t border-slate-100 pt-6">
+                <label htmlFor="rule-summary" className={gg.label}>Summary / Notes</label>
+                <textarea id="rule-summary" value={formData.summary} onChange={(e) => setFormData({ ...formData, summary: e.target.value })} placeholder="Optional summary of this carrier's appetite..." rows={2} className={gg.textarea} />
               </div>
             </div>
 
-            <div className="border-t border-gray-200 pt-4 mb-4">
-              <h4 className="text-sm font-medium text-gray-900 mb-3">Industry Restrictions</h4>
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-medium text-gray-600 mb-2">Allowed Industries (leave empty for all)</label>
-                  <div className="flex flex-wrap gap-1 border border-gray-200 rounded p-2">
-                    {COMMON_INDUSTRIES.map(ind => (
-                      <button
-                        key={`allowed-${ind}`}
-                        type="button"
-                        onClick={() => toggleArrayItem('allowedIndustries', ind.toLowerCase())}
-                        className={`px-2 py-0.5 text-xs rounded ${
-                          formData.allowedIndustries.includes(ind.toLowerCase())
-                            ? 'bg-green-100 text-green-800 font-medium'
-                            : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
-                        }`}
-                      >
-                        {ind}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-gray-600 mb-2">Excluded Industries</label>
-                  <div className="flex flex-wrap gap-1 border border-gray-200 rounded p-2">
-                    {COMMON_INDUSTRIES.map(ind => (
-                      <button
-                        key={`excluded-${ind}`}
-                        type="button"
-                        onClick={() => toggleArrayItem('excludedIndustries', ind.toLowerCase())}
-                        className={`px-2 py-0.5 text-xs rounded ${
-                          formData.excludedIndustries.includes(ind.toLowerCase())
-                            ? 'bg-red-100 text-red-800 font-medium'
-                            : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
-                        }`}
-                      >
-                        {ind}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div className="border-t border-gray-200 pt-4 mb-4">
-              <h4 className="text-sm font-medium text-gray-900 mb-3">Financial & Size Limits</h4>
-              <div className="grid grid-cols-4 gap-4">
-                <div>
-                  <label className="block text-xs font-medium text-gray-600 mb-1">Min Revenue ($)</label>
-                  <input
-                    type="number"
-                    value={formData.minRevenue}
-                    onChange={(e) => setFormData({ ...formData, minRevenue: e.target.value })}
-                    placeholder="No min"
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-[#00E6A7]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-gray-600 mb-1">Max Revenue ($)</label>
-                  <input
-                    type="number"
-                    value={formData.maxRevenue}
-                    onChange={(e) => setFormData({ ...formData, maxRevenue: e.target.value })}
-                    placeholder="No max"
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-[#00E6A7]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-gray-600 mb-1">Min Employees</label>
-                  <input
-                    type="number"
-                    value={formData.minEmployees}
-                    onChange={(e) => setFormData({ ...formData, minEmployees: e.target.value })}
-                    placeholder="No min"
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-[#00E6A7]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-gray-600 mb-1">Max Employees</label>
-                  <input
-                    type="number"
-                    value={formData.maxEmployees}
-                    onChange={(e) => setFormData({ ...formData, maxEmployees: e.target.value })}
-                    placeholder="No max"
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-[#00E6A7]"
-                  />
-                </div>
-              </div>
-            </div>
-
-            <div className="border-t border-gray-200 pt-4 mb-4">
-              <h4 className="text-sm font-medium text-gray-900 mb-3">Experience & Loss History</h4>
-              <div className="grid grid-cols-3 gap-4">
-                <div>
-                  <label className="block text-xs font-medium text-gray-600 mb-1">Min Years in Business</label>
-                  <input
-                    type="number"
-                    value={formData.minYearsInBusiness}
-                    onChange={(e) => setFormData({ ...formData, minYearsInBusiness: e.target.value })}
-                    placeholder="No min"
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-[#00E6A7]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-gray-600 mb-1">Max Loss Count (5yr)</label>
-                  <input
-                    type="number"
-                    value={formData.maxLossCount}
-                    onChange={(e) => setFormData({ ...formData, maxLossCount: e.target.value })}
-                    placeholder="No max"
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-[#00E6A7]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-gray-600 mb-1">Max Loss Amount ($, 5yr)</label>
-                  <input
-                    type="number"
-                    value={formData.maxLossAmount}
-                    onChange={(e) => setFormData({ ...formData, maxLossAmount: e.target.value })}
-                    placeholder="No max"
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-[#00E6A7]"
-                  />
-                </div>
-              </div>
-            </div>
-
-            <div className="border-t border-gray-200 pt-4 mb-6">
-              <label className="block text-sm font-medium text-gray-700 mb-1">Summary / Notes</label>
-              <textarea
-                value={formData.summary}
-                onChange={(e) => setFormData({ ...formData, summary: e.target.value })}
-                placeholder="Optional summary of this carrier's appetite..."
-                rows={2}
-                className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-[#00E6A7]"
-              />
-            </div>
-
-            <div className="flex justify-end gap-2">
-              <button
-                onClick={() => { setShowCreate(false); resetForm(); setEditingRule(null); }}
-                className="px-4 py-2 text-sm font-medium text-gray-700 bg-gray-100 rounded-md hover:bg-gray-200"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={createRule}
-                disabled={isCreating || !formData.carrierId}
-                className="px-4 py-2 text-sm font-medium text-[#0D2137] bg-[#00E6A7] rounded-md hover:bg-[#14a09c] disabled:opacity-50"
-                data-testid="button-save"
-              >
+            <div className="mt-8 flex justify-end gap-[12px] border-t border-slate-100 pt-6">
+              <button type="button" onClick={() => { setShowCreate(false); resetForm(); setEditingRule(null); }} className={gg.btn.secondary}>Cancel</button>
+              <button type="button" onClick={createRule} disabled={isCreating || !formData.carrierId} className={gg.btn.primary} data-testid="button-save">
                 {isCreating ? 'Saving...' : editingRule ? 'Save New Version' : 'Create Rule'}
               </button>
             </div>
-          </div>
+          </section>
         )}
 
-        <div className="bg-white rounded-lg border border-gray-200 overflow-hidden">
-          <table className="w-full">
-            <thead className="bg-gray-50 border-b border-gray-200">
-              <tr>
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Carrier</th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Version</th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Restrictions Summary</th>
-                <th className="px-4 py-3 text-center text-xs font-medium text-gray-500 uppercase">Status</th>
-                <th className="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-200">
-              {filteredRules.length === 0 ? (
+        <section className={gg.card}>
+          <div className={gg.cardHead}>
+            <h2 className={cn(gg.h2, 'flex items-center gap-[12px]')}>
+              <SlidersHorizontal className="h-6 w-6 text-amber-500" aria-hidden="true" />
+              Rules <span className="font-sans text-base font-medium text-slate-400">({filteredRules.length})</span>
+            </h2>
+          </div>
+          <div className={gg.table.wrap}>
+            <table className={cn(gg.table.table, 'min-w-[760px]')}>
+              <thead>
                 <tr>
-                  <td colSpan={5} className="px-4 py-8 text-center text-gray-500">
-                    No appetite rules yet. Add your first rule above.
-                  </td>
+                  <th scope="col" className={gg.table.th}>Carrier</th>
+                  <th scope="col" className={gg.table.th}>Version</th>
+                  <th scope="col" className={gg.table.th}>Restrictions Summary</th>
+                  <th scope="col" className={cn(gg.table.th, 'text-center')}>Status</th>
+                  <th scope="col" className={cn(gg.table.th, 'text-right')}>Actions</th>
                 </tr>
-              ) : (
-                filteredRules.map((rule) => (
-                  <tr key={rule.id} className={`hover:bg-gray-50 ${!rule.isActive ? 'opacity-50' : ''}`} data-testid={`row-rule-${rule.id}`}>
-                    <td className="px-4 py-3">
-                      <div>
-                        <span className="font-medium text-gray-900">{rule.carrier.name}</span>
-                        <span className={`ml-2 inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${
-                          rule.carrier.marketType === 'STANDARD' ? 'bg-green-100 text-green-800' : 'bg-orange-100 text-orange-800'
-                        }`}>
-                          {rule.carrier.marketType === 'STANDARD' ? 'Std' : 'E&S'}
-                        </span>
-                      </div>
-                    </td>
-                    <td className="px-4 py-3">
-                      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-800">
-                        v{rule.version}
-                      </span>
-                      {rule.isAgencyOverride && (
-                        <span className="ml-1 inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-purple-100 text-purple-800">
-                          Override
-                        </span>
-                      )}
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="text-xs text-gray-600 space-y-0.5">
-                        {rule.excludedStates.length > 0 && (
-                          <div>Excludes: {rule.excludedStates.slice(0, 5).join(', ')}{rule.excludedStates.length > 5 ? '...' : ''}</div>
-                        )}
-                        {rule.allowedStates.length > 0 && (
-                          <div>Only: {rule.allowedStates.slice(0, 5).join(', ')}{rule.allowedStates.length > 5 ? '...' : ''}</div>
-                        )}
-                        {rule.maxRevenue && <div>Max Rev: ${rule.maxRevenue.toLocaleString()}</div>}
-                        {rule.maxLossCount && <div>Max Claims: {rule.maxLossCount}</div>}
-                        {!rule.excludedStates.length && !rule.allowedStates.length && !rule.maxRevenue && !rule.maxLossCount && (
-                          <div className="text-gray-400">No restrictions</div>
-                        )}
-                      </div>
-                    </td>
-                    <td className="px-4 py-3 text-center">
-                      <button
-                        onClick={() => toggleActive(rule.id, rule.isActive)}
-                        className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${
-                          rule.isActive ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-600'
-                        }`}
-                        data-testid={`button-toggle-${rule.id}`}
-                      >
-                        {rule.isActive ? 'Active' : 'Inactive'}
-                      </button>
-                    </td>
-                    <td className="px-4 py-3 text-right">
-                      <button
-                        onClick={() => editRule(rule)}
-                        className="text-xs font-medium text-blue-600 hover:text-blue-800 mr-3"
-                        data-testid={`button-edit-${rule.id}`}
-                      >
-                        Edit
-                      </button>
-                      <button
-                        onClick={() => deleteRule(rule.id)}
-                        className="text-xs font-medium text-red-600 hover:text-red-800"
-                        data-testid={`button-delete-${rule.id}`}
-                      >
-                        Delete
-                      </button>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                {filteredRules.length === 0 ? (
+                  <GgEmptyRow colSpan={5} icon={SlidersHorizontal} title="No appetite rules yet" hint="Add your first rule above." />
+                ) : (
+                  filteredRules.map((rule) => (
+                    <tr key={rule.id} className={cn(gg.table.row, !rule.isActive && 'opacity-60')} data-testid={`row-rule-${rule.id}`}>
+                      <td className={gg.table.td}>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-semibold text-slate-900">{rule.carrier.name}</span>
+                          {rule.carrier.marketType === 'STANDARD' ? <GgPill>Std</GgPill> : <GgPill tone="amber">E&S</GgPill>}
+                        </div>
+                      </td>
+                      <td className={gg.table.td}>
+                        <div className="flex flex-wrap items-center gap-1">
+                          <GgPill tone="blue">v{rule.version}</GgPill>
+                          {rule.isAgencyOverride && <GgPill tone="violet">Override</GgPill>}
+                        </div>
+                      </td>
+                      <td className={gg.table.td}>
+                        <div className="space-y-0.5 text-xs text-slate-600">
+                          {rule.excludedStates.length > 0 && (
+                            <div className="flex items-center gap-1.5"><Ban className="h-3 w-3 text-rose-500" aria-hidden="true" />Excludes: {rule.excludedStates.slice(0, 5).join(', ')}{rule.excludedStates.length > 5 ? '...' : ''}</div>
+                          )}
+                          {rule.allowedStates.length > 0 && (
+                            <div className="flex items-center gap-1.5"><MapPin className="h-3 w-3 text-emerald-600" aria-hidden="true" />Only: {rule.allowedStates.slice(0, 5).join(', ')}{rule.allowedStates.length > 5 ? '...' : ''}</div>
+                          )}
+                          {rule.maxRevenue && <div>Max Rev: ${rule.maxRevenue.toLocaleString()}</div>}
+                          {rule.maxLossCount && <div>Max Claims: {rule.maxLossCount}</div>}
+                          {!rule.excludedStates.length && !rule.allowedStates.length && !rule.maxRevenue && !rule.maxLossCount && (
+                            <div className="text-slate-400">No restrictions</div>
+                          )}
+                        </div>
+                      </td>
+                      <td className={cn(gg.table.td, 'text-center')}>
+                        <button
+                          type="button"
+                          onClick={() => toggleActive(rule.id, rule.isActive)}
+                          className={cn('inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ring-inset transition-colors',
+                            rule.isActive ? 'bg-emerald-50 text-brand-forest ring-emerald-600/15 hover:bg-emerald-100' : 'bg-slate-100 text-slate-600 ring-slate-500/15 hover:bg-slate-200')}
+                          title={rule.isActive ? 'Click to deactivate' : 'Click to activate'}
+                          data-testid={`button-toggle-${rule.id}`}
+                        >
+                          {rule.isActive && <CheckCircle className="h-3.5 w-3.5" aria-hidden="true" />}
+                          {rule.isActive ? 'Active' : 'Inactive'}
+                        </button>
+                      </td>
+                      <td className={cn(gg.table.td, 'text-right')}>
+                        <div className="inline-flex items-center gap-1">
+                          <button type="button" onClick={() => editRule(rule)} className={cn(gg.btn.link, 'text-slate-600 hover:bg-slate-100 hover:text-slate-900')} data-testid={`button-edit-${rule.id}`}>
+                            <Pencil className="h-3.5 w-3.5" aria-hidden="true" />Edit
+                          </button>
+                          <button type="button" onClick={() => deleteRule(rule.id)} className={gg.btn.danger} data-testid={`button-delete-${rule.id}`}>
+                            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />Delete
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </section>
 
-        <div className="mt-6 bg-blue-50 border border-blue-200 rounded-lg p-4">
-          <h3 className="text-sm font-medium text-blue-900 mb-2">How Appetite Rules Work</h3>
-          <ul className="text-sm text-blue-800 space-y-1">
-            <li>• Rules are evaluated during lead assessment to match carriers</li>
-            <li>• <strong>Allowed</strong> lists are whitelist (if set, must match) / <strong>Excluded</strong> lists are blacklist</li>
-            <li>• Creating a new rule for the same carrier/LOB creates a new <strong>version</strong></li>
-            <li>• Only the latest <strong>active</strong> version is used during evaluation</li>
-            <li>• Empty restrictions mean no limits on that criteria</li>
+        <GgNote title="How Appetite Rules Work">
+          <ul className="mb-0 list-disc space-y-1.5 pl-[16px] marker:text-amber-500">
+            <li>Rules are evaluated during lead assessment to match carriers</li>
+            <li><strong className="text-slate-800">Allowed</strong> lists are whitelist (if set, must match) / <strong className="text-slate-800">Excluded</strong> lists are blacklist</li>
+            <li>Creating a new rule for the same carrier/LOB creates a new <strong className="text-slate-800">version</strong></li>
+            <li>Only the latest <strong className="text-slate-800">active</strong> version is used during evaluation</li>
+            <li>Empty restrictions mean no limits on that criteria</li>
           </ul>
-        </div>
-      </div>
+        </GgNote>
+      </main>
     </div>
   );
 }

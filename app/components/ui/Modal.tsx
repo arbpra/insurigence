@@ -15,6 +15,8 @@ interface ModalProps {
   footer?: ReactNode;
   size?: 'sm' | 'md' | 'lg' | 'xl';
   testId?: string;
+  /** Test id for the X close button. */
+  closeTestId?: string;
 }
 
 const WIDTHS = { sm: 'max-w-md', md: 'max-w-lg', lg: 'max-w-2xl', xl: 'max-w-4xl' };
@@ -23,7 +25,7 @@ const WIDTHS = { sm: 'max-w-md', md: 'max-w-lg', lg: 'max-w-2xl', xl: 'max-w-4xl
  * A dialog: blurred backdrop, gentle scale-in, focus kept inside, Esc closes.
  * Built on Radix, which handles the keyboard and screen-reader behaviour.
  */
-export function Modal({ open, onOpenChange, title, description, children, footer, size = 'md', testId }: ModalProps) {
+export function Modal({ open, onOpenChange, title, description, children, footer, size = 'md', testId, closeTestId }: ModalProps) {
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
@@ -45,7 +47,7 @@ export function Modal({ open, onOpenChange, title, description, children, footer
                 ? <Dialog.Description className={cn(text.muted, 'mt-1')}>{description}</Dialog.Description>
                 : <Dialog.Description className="sr-only">{typeof title === 'string' ? title : 'Dialog'}</Dialog.Description>}
             </div>
-            <Dialog.Close className="-mr-2 -mt-1 rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700" aria-label="Close">
+            <Dialog.Close className="-mr-2 -mt-1 rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700" aria-label="Close" data-testid={closeTestId}>
               <svg className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M6.28 5.22a.75.75 0 00-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 101.06 1.06L10 11.06l3.72 3.72a.75.75 0 101.06-1.06L11.06 10l3.72-3.72a.75.75 0 00-1.06-1.06L10 8.94 6.28 5.22z" /></svg>
             </Dialog.Close>
           </div>

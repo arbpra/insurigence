@@ -4,6 +4,9 @@ import { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import { useAdminAuth } from '../../../layout';
+import { Briefcase, Check, Pencil, Plus, SlidersHorizontal, Trash2, X } from 'lucide-react';
+import { cn } from '@/components/ui';
+import { AdminHero, GgEmptyRow, GgLoading, GgNote, GgPill, GgSwitch, HeroMark, PageWash, gg } from '@/components/admin/gg';
 
 interface AppetiteRule {
   id: string;
@@ -117,261 +120,170 @@ export default function CarriersPage() {
   };
 
   if (isLoading) {
-    return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
-        <div className="text-gray-500">Loading...</div>
-      </div>
-    );
+    return <GgLoading label="Loading carriers" />;
   }
 
-  return (
-    <div className="min-h-screen bg-gray-50">
-      <div className="max-w-6xl mx-auto px-4 py-8">
-        <div className="mb-6 flex items-center justify-between">
-          <div>
-            <Link href={`/super-admin/agencies/${agencyId}`} className="text-sm text-gray-500 hover:text-gray-700 mb-2 inline-block" data-testid="link-back">
-              Back to Agency
-            </Link>
-            <h1 className="text-2xl font-semibold text-gray-900">Carrier Registry</h1>
-            <p className="text-sm text-gray-500 mt-1">Manage carriers and their appetite rules for this agency</p>
-          </div>
-          <button
-            onClick={() => setShowCreate(!showCreate)}
-            className="px-4 py-2 text-sm font-medium text-white bg-[#0D2137] rounded-md hover:bg-[#0a3350]"
-            data-testid="button-create"
-          >
-            Add Carrier
-          </button>
-        </div>
+  const editInput = 'rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-sm shadow-xs focus:border-brand-forest focus:outline-none focus:ring-4 focus:ring-emerald-600/10';
 
+  return (
+    <div className={gg.page}>
+      <PageWash />
+      <AdminHero
+        crumbs={[
+          { label: 'Super Admin', href: '/super-admin' },
+          { label: 'Agencies', href: '/super-admin/agencies' },
+          { label: 'Agency', href: `/super-admin/agencies/${agencyId}`, testId: 'link-back' },
+          { label: 'Carriers' },
+        ]}
+        leading={<HeroMark icon={Briefcase} />}
+        title="Carrier Registry"
+        subtitle="Manage carriers and their appetite rules for this agency"
+        actions={
+          <button type="button" onClick={() => setShowCreate(!showCreate)} className={gg.btn.primary} data-testid="button-create" aria-expanded={showCreate}>
+            {showCreate ? <X className="h-4 w-4" aria-hidden="true" /> : <Plus className="h-4 w-4" aria-hidden="true" />}
+            {showCreate ? 'Close' : 'Add Carrier'}
+          </button>
+        }
+      />
+
+      <main className={cn(gg.wrap, 'space-y-8 pt-6 pb-12')}>
         {showCreate && (
-          <div className="bg-white rounded-lg border border-gray-200 p-4 mb-6">
-            <h3 className="text-sm font-medium text-gray-900 mb-3">New Carrier</h3>
-            <div className="grid grid-cols-2 gap-3 mb-3">
+          <section className={cn(gg.card, gg.cardBody, 'animate-in fade-in-0 slide-in-from-top-2 duration-200')}>
+            <h2 className={cn(gg.h2, 'mb-6')}>New Carrier</h2>
+            <div className="grid grid-cols-1 gap-[20px] md:grid-cols-2">
               <div>
-                <label className="block text-xs font-medium text-gray-700 mb-1">Name</label>
-                <input
-                  type="text"
-                  value={newCarrier.name}
-                  onChange={(e) => setNewCarrier({ ...newCarrier, name: e.target.value })}
-                  placeholder="e.g., Hartford, Travelers, Markel"
-                  className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-[#00E6A7]"
-                  data-testid="input-carrier-name"
-                />
+                <label htmlFor="carrier-name" className={gg.label}>Name</label>
+                <input id="carrier-name" type="text" value={newCarrier.name} onChange={(e) => setNewCarrier({ ...newCarrier, name: e.target.value })} placeholder="e.g., Hartford, Travelers, Markel" className={gg.input} data-testid="input-carrier-name" />
               </div>
               <div>
-                <label className="block text-xs font-medium text-gray-700 mb-1">Market Type</label>
-                <select
-                  value={newCarrier.marketType}
-                  onChange={(e) => setNewCarrier({ ...newCarrier, marketType: e.target.value })}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-[#00E6A7]"
-                  data-testid="select-market-type"
-                >
+                <label htmlFor="carrier-market" className={gg.label}>Market Type</label>
+                <select id="carrier-market" value={newCarrier.marketType} onChange={(e) => setNewCarrier({ ...newCarrier, marketType: e.target.value })} className={gg.select} data-testid="select-market-type">
                   <option value="STANDARD">Standard Market</option>
                   <option value="EXCESS_SURPLUS">E&S Market</option>
                 </select>
               </div>
               <div>
-                <label className="block text-xs font-medium text-gray-700 mb-1">Priority Rank</label>
-                <input
-                  type="number"
-                  value={newCarrier.priorityRank}
-                  onChange={(e) => setNewCarrier({ ...newCarrier, priorityRank: parseInt(e.target.value) || 100 })}
-                  min={1}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-[#00E6A7]"
-                  data-testid="input-priority"
-                />
-                <p className="text-xs text-gray-500 mt-1">Lower number = higher priority</p>
+                <label htmlFor="carrier-priority" className={gg.label}>Priority Rank</label>
+                <input id="carrier-priority" type="number" value={newCarrier.priorityRank} onChange={(e) => setNewCarrier({ ...newCarrier, priorityRank: parseInt(e.target.value) || 100 })} min={1} className={gg.input} data-testid="input-priority" />
+                <p className={gg.hint}>Lower number = higher priority</p>
               </div>
               <div>
-                <label className="block text-xs font-medium text-gray-700 mb-1">Notes (optional)</label>
-                <input
-                  type="text"
-                  value={newCarrier.notes}
-                  onChange={(e) => setNewCarrier({ ...newCarrier, notes: e.target.value })}
-                  placeholder="Internal notes about this carrier"
-                  className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-[#00E6A7]"
-                  data-testid="input-notes"
-                />
+                <label htmlFor="carrier-notes" className={gg.label}>Notes (optional)</label>
+                <input id="carrier-notes" type="text" value={newCarrier.notes} onChange={(e) => setNewCarrier({ ...newCarrier, notes: e.target.value })} placeholder="Internal notes about this carrier" className={gg.input} data-testid="input-notes" />
               </div>
             </div>
-            <div className="flex justify-end gap-2">
-              <button
-                onClick={() => setShowCreate(false)}
-                className="px-4 py-2 text-sm font-medium text-gray-700 bg-gray-100 rounded-md hover:bg-gray-200"
-                data-testid="button-cancel"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={createCarrier}
-                disabled={isCreating || !newCarrier.name.trim()}
-                className="px-4 py-2 text-sm font-medium text-[#0D2137] bg-[#00E6A7] rounded-md hover:bg-[#14a09c] disabled:opacity-50"
-                data-testid="button-save"
-              >
+            <div className="mt-8 flex justify-end gap-[12px] border-t border-slate-100 pt-6">
+              <button type="button" onClick={() => setShowCreate(false)} className={gg.btn.secondary} data-testid="button-cancel">Cancel</button>
+              <button type="button" onClick={createCarrier} disabled={isCreating || !newCarrier.name.trim()} className={gg.btn.primary} data-testid="button-save">
                 {isCreating ? 'Adding...' : 'Add Carrier'}
               </button>
             </div>
-          </div>
+          </section>
         )}
 
-        <div className="bg-white rounded-lg border border-gray-200 overflow-hidden">
-          <table className="w-full">
-            <thead className="bg-gray-50 border-b border-gray-200">
-              <tr>
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Priority</th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Carrier</th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Market</th>
-                <th className="px-4 py-3 text-center text-xs font-medium text-gray-500 uppercase">Appetite Rules</th>
-                <th className="px-4 py-3 text-center text-xs font-medium text-gray-500 uppercase">Guides</th>
-                <th className="px-4 py-3 text-center text-xs font-medium text-gray-500 uppercase">Enabled</th>
-                <th className="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-200">
-              {carriers.length === 0 ? (
+        <section className={gg.card}>
+          <div className={gg.cardHead}>
+            <h2 className={cn(gg.h2, 'flex items-center gap-[12px]')}>
+              <Briefcase className="h-6 w-6 text-amber-500" aria-hidden="true" />
+              Carriers <span className="font-sans text-base font-medium text-slate-400">({carriers.length})</span>
+            </h2>
+          </div>
+          <div className={gg.table.wrap}>
+            <table className={cn(gg.table.table, 'min-w-[820px]')}>
+              <thead>
                 <tr>
-                  <td colSpan={7} className="px-4 py-8 text-center text-gray-500">
-                    No carriers yet. Add your first carrier above.
-                  </td>
+                  <th scope="col" className={gg.table.th}>Priority</th>
+                  <th scope="col" className={gg.table.th}>Carrier</th>
+                  <th scope="col" className={gg.table.th}>Market</th>
+                  <th scope="col" className={cn(gg.table.th, 'text-center')}>Appetite Rules</th>
+                  <th scope="col" className={cn(gg.table.th, 'text-center')}>Guides</th>
+                  <th scope="col" className={cn(gg.table.th, 'text-center')}>Enabled</th>
+                  <th scope="col" className={cn(gg.table.th, 'text-right')}>Actions</th>
                 </tr>
-              ) : (
-                carriers.map((carrier) => (
-                  <tr key={carrier.id} className="hover:bg-gray-50" data-testid={`row-carrier-${carrier.id}`}>
-                    {editingCarrier === carrier.id ? (
-                      <>
-                        <td className="px-4 py-3">
-                          <input
-                            type="number"
-                            value={editForm.priorityRank || 100}
-                            onChange={(e) => setEditForm({ ...editForm, priorityRank: parseInt(e.target.value) || 100 })}
-                            className="w-16 px-2 py-1 border border-gray-300 rounded text-sm"
-                            min={1}
-                          />
-                        </td>
-                        <td className="px-4 py-3">
-                          <input
-                            type="text"
-                            value={editForm.name || ''}
-                            onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
-                            className="w-full px-2 py-1 border border-gray-300 rounded text-sm"
-                          />
-                        </td>
-                        <td className="px-4 py-3">
-                          <select
-                            value={editForm.marketType || 'STANDARD'}
-                            onChange={(e) => setEditForm({ ...editForm, marketType: e.target.value })}
-                            className="px-2 py-1 border border-gray-300 rounded text-sm"
-                          >
-                            <option value="STANDARD">Standard</option>
-                            <option value="EXCESS_SURPLUS">E&S</option>
-                          </select>
-                        </td>
-                        <td className="px-4 py-3 text-center">-</td>
-                        <td className="px-4 py-3 text-center">-</td>
-                        <td className="px-4 py-3 text-center">-</td>
-                        <td className="px-4 py-3 text-right">
-                          <button
-                            onClick={saveEdit}
-                            className="text-xs font-medium text-green-600 hover:text-green-800 mr-3"
-                          >
-                            Save
-                          </button>
-                          <button
-                            onClick={() => { setEditingCarrier(null); setEditForm({}); }}
-                            className="text-xs font-medium text-gray-600 hover:text-gray-800"
-                          >
-                            Cancel
-                          </button>
-                        </td>
-                      </>
-                    ) : (
-                      <>
-                        <td className="px-4 py-3">
-                          <span className="text-sm font-medium text-gray-600">#{carrier.priorityRank}</span>
-                        </td>
-                        <td className="px-4 py-3">
-                          <div>
-                            <span className="font-medium text-gray-900">{carrier.name}</span>
-                            {carrier.notes && (
-                              <p className="text-xs text-gray-500 mt-0.5">{carrier.notes}</p>
-                            )}
-                          </div>
-                        </td>
-                        <td className="px-4 py-3">
-                          <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${
-                            carrier.marketType === 'STANDARD' ? 'bg-green-100 text-green-800' : 'bg-orange-100 text-orange-800'
-                          }`}>
-                            {carrier.marketType === 'STANDARD' ? 'Standard' : 'E&S'}
-                          </span>
-                        </td>
-                        <td className="px-4 py-3 text-center">
-                          {carrier.appetiteRules.length > 0 ? (
-                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-800">
-                              v{carrier.appetiteRules[0].version}
-                            </span>
-                          ) : (
-                            <span className="text-xs text-gray-400">None</span>
-                          )}
-                        </td>
-                        <td className="px-4 py-3 text-center">
-                          <span className="text-sm text-gray-600">{carrier._count.appetiteGuides}</span>
-                        </td>
-                        <td className="px-4 py-3 text-center">
-                          <button
-                            onClick={() => toggleEnabled(carrier.id, carrier.enabled)}
-                            className={`relative inline-flex h-5 w-9 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
-                              carrier.enabled ? 'bg-[#00E6A7]' : 'bg-gray-200'
-                            }`}
-                            data-testid={`button-toggle-${carrier.id}`}
-                          >
-                            <span className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${
-                              carrier.enabled ? 'translate-x-4' : 'translate-x-0'
-                            }`} />
-                          </button>
-                        </td>
-                        <td className="px-4 py-3 text-right">
-                          <Link
-                            href={`/super-admin/agencies/${agencyId}/appetite-rules?carrierId=${carrier.id}`}
-                            className="text-xs font-medium text-[#00805F] hover:text-[#14a09c] mr-3"
-                            data-testid={`link-rules-${carrier.id}`}
-                          >
-                            Rules
-                          </Link>
-                          <button
-                            onClick={() => startEdit(carrier)}
-                            className="text-xs font-medium text-blue-600 hover:text-blue-800 mr-3"
-                            data-testid={`button-edit-${carrier.id}`}
-                          >
-                            Edit
-                          </button>
-                          <button
-                            onClick={() => deleteCarrier(carrier.id)}
-                            className="text-xs font-medium text-red-600 hover:text-red-800"
-                            data-testid={`button-delete-${carrier.id}`}
-                          >
-                            Delete
-                          </button>
-                        </td>
-                      </>
-                    )}
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                {carriers.length === 0 ? (
+                  <GgEmptyRow colSpan={7} icon={Briefcase} title="No carriers yet" hint="Add your first carrier above." />
+                ) : (
+                  carriers.map((carrier) => (
+                    <tr key={carrier.id} className={cn(gg.table.row, editingCarrier === carrier.id && 'bg-emerald-50/50')} data-testid={`row-carrier-${carrier.id}`}>
+                      {editingCarrier === carrier.id ? (
+                        <>
+                          <td className={gg.table.td}>
+                            <input type="number" aria-label="Priority rank" value={editForm.priorityRank || 100} onChange={(e) => setEditForm({ ...editForm, priorityRank: parseInt(e.target.value) || 100 })} className={cn(editInput, 'w-20')} min={1} />
+                          </td>
+                          <td className={gg.table.td}>
+                            <input type="text" aria-label="Carrier name" value={editForm.name || ''} onChange={(e) => setEditForm({ ...editForm, name: e.target.value })} className={cn(editInput, 'w-full')} />
+                          </td>
+                          <td className={gg.table.td}>
+                            <select aria-label="Market type" value={editForm.marketType || 'STANDARD'} onChange={(e) => setEditForm({ ...editForm, marketType: e.target.value })} className={cn(editInput, 'ui-select appearance-none pr-8')}>
+                              <option value="STANDARD">Standard</option>
+                              <option value="EXCESS_SURPLUS">E&S</option>
+                            </select>
+                          </td>
+                          <td className={cn(gg.table.td, 'text-center text-slate-400')}>-</td>
+                          <td className={cn(gg.table.td, 'text-center text-slate-400')}>-</td>
+                          <td className={cn(gg.table.td, 'text-center text-slate-400')}>-</td>
+                          <td className={cn(gg.table.td, 'text-right')}>
+                            <div className="inline-flex items-center gap-1">
+                              <button type="button" onClick={saveEdit} className={gg.btn.link}><Check className="h-3.5 w-3.5" aria-hidden="true" />Save</button>
+                              <button type="button" onClick={() => { setEditingCarrier(null); setEditForm({}); }} className={cn(gg.btn.link, 'text-slate-600 hover:bg-slate-100 hover:text-slate-900')}>Cancel</button>
+                            </div>
+                          </td>
+                        </>
+                      ) : (
+                        <>
+                          <td className={gg.table.td}>
+                            <span className="inline-flex h-8 min-w-[2.5rem] items-center justify-center rounded-full bg-amber-50 px-2 text-xs font-bold tabular-nums text-amber-700 ring-1 ring-amber-600/15">#{carrier.priorityRank}</span>
+                          </td>
+                          <td className={gg.table.td}>
+                            <span className="font-semibold text-slate-900">{carrier.name}</span>
+                            {carrier.notes && <p className="mb-0 mt-0.5 text-xs text-slate-500">{carrier.notes}</p>}
+                          </td>
+                          <td className={gg.table.td}>
+                            {carrier.marketType === 'STANDARD' ? <GgPill>Standard</GgPill> : <GgPill tone="amber">E&S</GgPill>}
+                          </td>
+                          <td className={cn(gg.table.td, 'text-center')}>
+                            {carrier.appetiteRules.length > 0
+                              ? <GgPill tone="blue">v{carrier.appetiteRules[0].version}</GgPill>
+                              : <span className="text-xs text-slate-400">None</span>}
+                          </td>
+                          <td className={cn(gg.table.td, 'text-center tabular-nums text-slate-600')}>{carrier._count.appetiteGuides}</td>
+                          <td className={cn(gg.table.td, 'text-center')}>
+                            <GgSwitch size="sm" checked={carrier.enabled} onChange={() => toggleEnabled(carrier.id, carrier.enabled)} label={`${carrier.name} enabled`} testId={`button-toggle-${carrier.id}`} />
+                          </td>
+                          <td className={cn(gg.table.td, 'text-right')}>
+                            <div className="inline-flex items-center gap-1">
+                              <Link href={`/super-admin/agencies/${agencyId}/appetite-rules?carrierId=${carrier.id}`} className={cn(gg.btn.link, 'no-underline')} data-testid={`link-rules-${carrier.id}`}>
+                                <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />Rules
+                              </Link>
+                              <button type="button" onClick={() => startEdit(carrier)} className={cn(gg.btn.link, 'text-slate-600 hover:bg-slate-100 hover:text-slate-900')} data-testid={`button-edit-${carrier.id}`}>
+                                <Pencil className="h-3.5 w-3.5" aria-hidden="true" />Edit
+                              </button>
+                              <button type="button" onClick={() => deleteCarrier(carrier.id)} className={gg.btn.danger} data-testid={`button-delete-${carrier.id}`}>
+                                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />Delete
+                              </button>
+                            </div>
+                          </td>
+                        </>
+                      )}
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </section>
 
-        <div className="mt-6 bg-blue-50 border border-blue-200 rounded-lg p-4">
-          <h3 className="text-sm font-medium text-blue-900 mb-2">How Carrier Registry Works</h3>
-          <ul className="text-sm text-blue-800 space-y-1">
-            <li>• Only <strong>enabled</strong> carriers are considered during lead evaluation</li>
-            <li>• <strong>Priority rank</strong> determines order when multiple carriers are equally fit</li>
-            <li>• Each carrier needs <strong>appetite rules</strong> configured to be evaluated</li>
-            <li>• Upload <strong>appetite guides</strong> (PDF/DOC) for reference during manual review</li>
+        <GgNote title="How Carrier Registry Works">
+          <ul className="mb-0 space-y-1.5 pl-[16px] marker:text-amber-500 list-disc">
+            <li>Only <strong className="text-slate-800">enabled</strong> carriers are considered during lead evaluation</li>
+            <li><strong className="text-slate-800">Priority rank</strong> determines order when multiple carriers are equally fit</li>
+            <li>Each carrier needs <strong className="text-slate-800">appetite rules</strong> configured to be evaluated</li>
+            <li>Upload <strong className="text-slate-800">appetite guides</strong> (PDF/DOC) for reference during manual review</li>
           </ul>
-        </div>
-      </div>
+        </GgNote>
+      </main>
     </div>
   );
 }

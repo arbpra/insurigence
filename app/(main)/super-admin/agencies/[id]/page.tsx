@@ -5,11 +5,13 @@ import { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import { useAdminAuth } from '../../layout';
-import { 
-  Building2, ArrowLeft, Users, FileText, Briefcase, Settings, 
-  CheckCircle, PauseCircle, TrendingUp, AlertTriangle, Activity,
-  LayoutDashboard, Palette, User, Clock, AlertCircle
+import {
+  Briefcase, CheckCircle, PauseCircle, AlertTriangle, AlertCircle, Activity,
+  LayoutDashboard, Palette, Users, Clock, Settings, FileText, ScanSearch, CalendarDays,
+  Send, UserPlus, Save, SlidersHorizontal, Inbox,
 } from 'lucide-react';
+import { cn } from '@/components/ui';
+import { AdminHero, GgLoading, GgPill, GgStat, GgSwitch, GgTabs, GgEmptyRow, HeroMark, PageWash, gg } from '@/components/admin/gg';
 
 interface Agency {
   id: string;
@@ -74,18 +76,12 @@ type TabType = 'overview' | 'settings' | 'branding' | 'users';
 
 function HealthBadge({ badge }: { badge: 'green' | 'yellow' | 'red' }) {
   const config = {
-    green: { bg: 'bg-green-100', text: 'text-green-700', icon: CheckCircle, label: 'Healthy' },
-    yellow: { bg: 'bg-amber-100', text: 'text-amber-700', icon: AlertCircle, label: 'Attention' },
-    red: { bg: 'bg-red-100', text: 'text-red-700', icon: AlertCircle, label: 'At Risk' },
+    green: { tone: 'green' as const, icon: CheckCircle, label: 'Healthy' },
+    yellow: { tone: 'amber' as const, icon: AlertCircle, label: 'Attention' },
+    red: { tone: 'rose' as const, icon: AlertCircle, label: 'At Risk' },
   };
-  const { bg, text, icon: Icon, label } = config[badge];
-  
-  return (
-    <span className={`inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium ${bg} ${text}`}>
-      <Icon className="w-3 h-3" />
-      {label}
-    </span>
-  );
+  const { tone, icon, label } = config[badge];
+  return <GgPill tone={tone} icon={icon}>{label}</GgPill>;
 }
 
 export default function AgencyDetailPage() {
@@ -203,20 +199,18 @@ export default function AgencyDetailPage() {
   };
 
   if (isLoading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center" style={{ backgroundColor: '#F5F7FA' }}>
-        <div className="text-gray-500">Loading agency...</div>
-      </div>
-    );
+    return <GgLoading label="Loading agency" />;
   }
 
   if (!agency) {
     return (
-      <div className="min-h-screen flex items-center justify-center" style={{ backgroundColor: '#F5F7FA' }}>
-        <div className="bg-white rounded-xl border border-gray-200 p-8 max-w-md text-center">
-          <AlertTriangle className="w-12 h-12 text-yellow-500 mx-auto mb-4" />
-          <h1 className="text-xl font-semibold text-gray-900 mb-2">Agency Not Found</h1>
-          <Link href="/super-admin/agencies" className="text-sm" style={{ color: '#00805F' }}>
+      <div className="flex min-h-[60vh] items-center justify-center px-[16px]">
+        <div className={cn(gg.card, 'max-w-md p-8 text-center')}>
+          <span className="mx-auto mb-[16px] flex h-14 w-14 items-center justify-center rounded-full bg-amber-50 text-amber-500" aria-hidden="true">
+            <AlertTriangle className="h-7 w-7" />
+          </span>
+          <h1 className="mb-2 font-display text-2xl font-bold text-slate-900">Agency Not Found</h1>
+          <Link href="/super-admin/agencies" className={gg.btn.secondary}>
             Back to Agencies
           </Link>
         </div>
@@ -225,465 +219,312 @@ export default function AgencyDetailPage() {
   }
 
   const tabs = [
-    { id: 'overview' as const, label: 'Overview', icon: LayoutDashboard },
-    { id: 'settings' as const, label: 'Settings', icon: Settings },
-    { id: 'branding' as const, label: 'Branding', icon: Palette },
-    { id: 'users' as const, label: 'Users', icon: Users },
+    { id: 'overview' as const, label: 'Overview', icon: LayoutDashboard, testId: 'tab-overview' },
+    { id: 'settings' as const, label: 'Settings', icon: Settings, testId: 'tab-settings' },
+    { id: 'branding' as const, label: 'Branding', icon: Palette, testId: 'tab-branding' },
+    { id: 'users' as const, label: 'Users', icon: Users, testId: 'tab-users' },
   ];
 
+  const setupLinks = [
+    { href: `/super-admin/agencies/${agencyId}/carriers`, label: 'Carriers', value: agency._count.carriers, icon: Briefcase, tone: 'blue' as const, testId: 'link-carriers', note: 'Markets this agency places with' },
+    { href: `/super-admin/agencies/${agencyId}/appetite-rules`, label: 'Appetite Rules', value: agency._count.appetiteRules, icon: SlidersHorizontal, tone: 'green' as const, testId: 'link-rules', note: 'What each carrier will write' },
+    { href: `/super-admin/agencies/${agencyId}/intake-forms`, label: 'Intake Forms', value: agency._count.intakeForms, icon: FileText, tone: 'amber' as const, testId: 'link-forms', note: 'Forms insureds and staff fill in' },
+  ];
+
+  const saveBar = (testId: string) => (
+    <div className="mt-8 flex justify-end border-t border-slate-100 pt-6">
+      <button type="button" onClick={saveAgency} disabled={isSaving} className={gg.btn.primary} data-testid={testId}>
+        {isSaving
+          ? <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" aria-hidden="true" />
+          : <Save className="h-4 w-4" aria-hidden="true" />}
+        {isSaving ? 'Saving...' : 'Save Changes'}
+      </button>
+    </div>
+  );
+
   return (
-    <div className="min-h-screen" style={{ backgroundColor: '#F5F7FA' }}>
-      <header className="bg-white border-b border-gray-200">
-        <div className="max-w-7xl mx-auto px-4 py-4">
-          <Link 
-            href="/super-admin/agencies" 
-            className="inline-flex items-center gap-2 text-sm text-gray-500 hover:text-gray-700 mb-2"
-            data-testid="link-back"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            Back to Agencies
-          </Link>
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <div 
-                className="w-12 h-12 rounded-xl flex items-center justify-center text-white text-lg font-bold"
-                style={{ backgroundColor: agency.brandPrimaryColor || '#0D2137' }}
-              >
-                {agency.name.charAt(0).toUpperCase()}
+    <div className={gg.page}>
+      <PageWash />
+      <AdminHero
+        crumbs={[
+          { label: 'Super Admin', href: '/super-admin' },
+          { label: 'Agencies', href: '/super-admin/agencies', testId: 'link-back' },
+          { label: agency.name },
+        ]}
+        leading={<HeroMark color={agency.brandPrimaryColor || undefined}>{agency.name.charAt(0).toUpperCase()}</HeroMark>}
+        title={agency.name}
+        badges={
+          <>
+            {agency.status === 'ACTIVE'
+              ? <GgPill icon={CheckCircle}>Active</GgPill>
+              : <GgPill tone="amber" icon={PauseCircle}>Paused</GgPill>}
+            {health && <HealthBadge badge={health.healthBadge} />}
+          </>
+        }
+        subtitle={
+          <span className="flex flex-wrap items-center gap-x-[12px] gap-y-1 text-sm text-slate-500">
+            <span>{tierLabels[agency.subscriptionTier] || agency.subscriptionTier} plan</span>
+            <span className="h-1 w-1 rounded-full bg-slate-300" aria-hidden="true" />
+            <span className="inline-flex items-center gap-1.5"><CalendarDays className="h-4 w-4 text-slate-400" aria-hidden="true" />Joined {new Date(agency.createdAt).toLocaleDateString()}</span>
+            <span className="h-1 w-1 rounded-full bg-slate-300" aria-hidden="true" />
+            <span className="font-mono text-xs text-slate-400">ID: {agency.id.slice(0, 8)}...</span>
+          </span>
+        }
+      />
+
+      <main className={cn(gg.wrap, 'space-y-8 pt-6 pb-12')}>
+        <GgTabs tabs={tabs} value={activeTab} onChange={setActiveTab} label="Agency sections" />
+
+        {activeTab === 'overview' && (
+          <div className="space-y-8">
+            <div className="grid grid-cols-2 gap-[16px] lg:grid-cols-5">
+              <GgStat compact wave={false} label="Total Leads" value={agency._count.leads} icon={Inbox} tone="blue" testId="stat-total-leads" />
+              <GgStat compact wave={false} label="Evaluated" value={metrics?.evaluatedLeads || 0} icon={ScanSearch} tone="violet" testId="stat-evaluated" />
+              <GgStat compact wave={false} label="This Month" value={metrics?.thisMonthLeads || 0} icon={CalendarDays} tone="green" testId="stat-this-month" />
+              <GgStat compact wave={false} label="Proposals" value={agency._count.proposals} icon={Send} tone="cyan" testId="stat-proposals" />
+              <GgStat compact wave={false} label="Users" value={agency._count.users} icon={Users} tone="rose" testId="stat-users" />
+            </div>
+
+            {health && (
+              <section className={gg.card}>
+                <div className={gg.cardHead}>
+                  <h2 className={cn(gg.h2, 'flex items-center gap-[12px]')}>
+                    <Activity className="h-6 w-6 text-amber-500" aria-hidden="true" />
+                    Activity
+                  </h2>
+                  <span className="text-sm text-slate-500">Last 30 days</span>
+                </div>
+                <dl className="mb-0 grid grid-cols-2 gap-px overflow-hidden rounded-b-3xl border-t border-slate-100 bg-slate-100 md:grid-cols-4">
+                  {[
+                    { k: 'Active Users (7d)', v: health.activeUsersLast7Days },
+                    { k: 'Intakes', v: health.intakesLast30Days },
+                    { k: 'Evaluations', v: health.evaluationsLast30Days, accent: true },
+                    { k: 'Last Activity', v: <span className="inline-flex items-center gap-1.5"><Clock className="h-5 w-5 text-slate-400" aria-hidden="true" />{formatTimeAgo(health.lastActivityAt)}</span> },
+                  ].map(({ k, v, accent }) => (
+                    <div key={k} className="bg-white px-6 py-[20px]">
+                      <dt className="text-xs font-medium uppercase tracking-wide text-slate-500">{k}</dt>
+                      <dd className={cn('mb-0 mt-1.5 font-display text-2xl font-bold tabular-nums', accent ? 'text-brand-forest' : 'text-slate-900')}>{v}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </section>
+            )}
+
+            <section>
+              <div className="mb-[16px] flex items-baseline gap-[12px]">
+                <h2 className={gg.h2}>Placement setup</h2>
+                <span className="border-l border-slate-300 pl-3 text-sm text-slate-500">Open to manage</span>
+              </div>
+              <div className="grid grid-cols-1 gap-[20px] md:grid-cols-3">
+                {setupLinks.map((l) => (
+                  <GgStat key={l.testId} href={l.href} label={l.label} value={l.value} icon={l.icon} tone={l.tone} testId={l.testId} note={l.note} />
+                ))}
+              </div>
+            </section>
+
+            <section className={gg.card}>
+              <div className={gg.cardHead}><h2 className={gg.h2}>Agency Details</h2></div>
+              <dl className="mb-0 grid grid-cols-2 gap-x-6 gap-y-[20px] px-6 pb-7 sm:px-7 md:grid-cols-4">
+                {[
+                  { k: 'Subscription Tier', v: tierLabels[agency.subscriptionTier] },
+                  { k: 'Risk Tolerance', v: toleranceLabels[agency.riskTolerance] },
+                  { k: 'Allowed Markets', v: agency.allowedMarkets.join(', ') },
+                  { k: 'Created', v: new Date(agency.createdAt).toLocaleDateString() },
+                ].map(({ k, v }) => (
+                  <div key={k}>
+                    <dt className="text-xs font-medium uppercase tracking-wide text-slate-500">{k}</dt>
+                    <dd className="mb-0 mt-1 text-[15px] font-semibold text-slate-900">{v}</dd>
+                  </div>
+                ))}
+              </dl>
+            </section>
+          </div>
+        )}
+
+        {activeTab === 'settings' && (
+          <section className={cn(gg.card, gg.cardBody)}>
+            <h2 className={cn(gg.h2, 'mb-6')}>Agency settings</h2>
+            <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+              <div>
+                <label htmlFor="agency-name" className={gg.label}>Agency Name</label>
+                <input id="agency-name" type="text" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className={gg.input} data-testid="input-name" />
               </div>
               <div>
-                <h1 className="text-xl font-bold text-gray-900">{agency.name}</h1>
-                <div className="flex items-center gap-2 mt-1">
-                  <span 
-                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium ${
-                      agency.status === 'ACTIVE' 
-                        ? 'bg-green-100 text-green-700' 
-                        : 'bg-yellow-100 text-yellow-700'
-                    }`}
-                  >
-                    {agency.status === 'ACTIVE' ? <CheckCircle className="w-3 h-3" /> : <PauseCircle className="w-3 h-3" />}
-                    {agency.status === 'ACTIVE' ? 'Active' : 'Paused'}
-                  </span>
-                  {health && <HealthBadge badge={health.healthBadge} />}
-                  <span className="text-xs text-gray-400">ID: {agency.id.slice(0, 8)}...</span>
-                </div>
+                <label htmlFor="agency-status" className={gg.label}>Status</label>
+                <select id="agency-status" value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value as 'ACTIVE' | 'PAUSED' })} className={gg.select} data-testid="select-status">
+                  <option value="ACTIVE">Active</option>
+                  <option value="PAUSED">Paused</option>
+                </select>
+              </div>
+              <div>
+                <label htmlFor="agency-tier" className={gg.label}>Subscription Tier</label>
+                <select id="agency-tier" value={form.subscriptionTier} onChange={(e) => setForm({ ...form, subscriptionTier: e.target.value as typeof form.subscriptionTier })} className={gg.select} data-testid="select-tier">
+                  <option value="SOLO">Solo</option>
+                  <option value="GROWTH">Growth</option>
+                  <option value="MULTI_LOCATION">Multi-Location</option>
+                </select>
+              </div>
+              <div>
+                <label htmlFor="agency-tolerance" className={gg.label}>Risk Tolerance</label>
+                <select id="agency-tolerance" value={form.riskTolerance} onChange={(e) => setForm({ ...form, riskTolerance: e.target.value as typeof form.riskTolerance })} className={gg.select} data-testid="select-tolerance">
+                  <option value="CONSERVATIVE">Conservative</option>
+                  <option value="BALANCED">Balanced</option>
+                  <option value="AGGRESSIVE">Aggressive</option>
+                </select>
               </div>
             </div>
-          </div>
-        </div>
-      </header>
 
-      <main className="max-w-7xl mx-auto px-4 py-8">
-        <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
-          <div className="border-b border-gray-200">
-            <nav className="flex overflow-x-auto">
-              {tabs.map((tab) => (
-                <button
-                  key={tab.id}
-                  onClick={() => setActiveTab(tab.id)}
-                  className={`flex items-center gap-2 px-6 py-4 text-sm font-medium border-b-2 transition-colors whitespace-nowrap ${
-                    activeTab === tab.id
-                      ? 'border-[#0D2137] text-[#0D2137]'
-                      : 'border-transparent text-gray-500 hover:text-gray-700'
-                  }`}
-                  data-testid={`tab-${tab.id}`}
-                >
-                  <tab.icon className="w-4 h-4" />
-                  {tab.label}
-                </button>
-              ))}
-            </nav>
-          </div>
-
-          <div className="p-6">
-            {activeTab === 'overview' && (
-              <div className="space-y-6">
-                <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
-                  <div className="bg-gray-50 rounded-lg p-4" data-testid="stat-total-leads">
-                    <p className="text-sm text-gray-500">Total Leads</p>
-                    <p className="text-2xl font-bold" style={{ color: '#0D2137' }}>{agency._count.leads}</p>
-                  </div>
-                  <div className="bg-gray-50 rounded-lg p-4" data-testid="stat-evaluated">
-                    <p className="text-sm text-gray-500">Evaluated</p>
-                    <p className="text-2xl font-bold" style={{ color: '#00805F' }}>{metrics?.evaluatedLeads || 0}</p>
-                  </div>
-                  <div className="bg-gray-50 rounded-lg p-4" data-testid="stat-this-month">
-                    <p className="text-sm text-gray-500">This Month</p>
-                    <p className="text-2xl font-bold" style={{ color: '#0D2137' }}>{metrics?.thisMonthLeads || 0}</p>
-                  </div>
-                  <div className="bg-gray-50 rounded-lg p-4" data-testid="stat-proposals">
-                    <p className="text-sm text-gray-500">Proposals</p>
-                    <p className="text-2xl font-bold" style={{ color: '#0D2137' }}>{agency._count.proposals}</p>
-                  </div>
-                  <div className="bg-gray-50 rounded-lg p-4" data-testid="stat-users">
-                    <p className="text-sm text-gray-500">Users</p>
-                    <p className="text-2xl font-bold" style={{ color: '#0D2137' }}>{agency._count.users}</p>
-                  </div>
-                </div>
-
-                {health && (
-                  <div className="bg-gray-50 rounded-lg p-4">
-                    <h3 className="text-sm font-medium text-gray-700 mb-3">Activity (Last 30 Days)</h3>
-                    <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                      <div>
-                        <p className="text-xs text-gray-500">Active Users (7d)</p>
-                        <p className="text-lg font-semibold" style={{ color: '#0D2137' }}>{health.activeUsersLast7Days}</p>
-                      </div>
-                      <div>
-                        <p className="text-xs text-gray-500">Intakes</p>
-                        <p className="text-lg font-semibold" style={{ color: '#0D2137' }}>{health.intakesLast30Days}</p>
-                      </div>
-                      <div>
-                        <p className="text-xs text-gray-500">Evaluations</p>
-                        <p className="text-lg font-semibold" style={{ color: '#00805F' }}>{health.evaluationsLast30Days}</p>
-                      </div>
-                      <div>
-                        <p className="text-xs text-gray-500">Last Activity</p>
-                        <p className="text-lg font-semibold flex items-center gap-1" style={{ color: '#0D2137' }}>
-                          <Clock className="w-4 h-4" />
-                          {formatTimeAgo(health.lastActivityAt)}
-                        </p>
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                  <Link
-                    href={`/super-admin/agencies/${agencyId}/carriers`}
-                    className="bg-gray-50 rounded-lg p-4 hover:bg-gray-100 transition-colors group"
-                    data-testid="link-carriers"
-                  >
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 rounded-lg flex items-center justify-center" style={{ backgroundColor: '#0D213715' }}>
-                          <Briefcase className="w-5 h-5" style={{ color: '#0D2137' }} />
-                        </div>
-                        <div>
-                          <p className="font-medium text-gray-900">Carriers</p>
-                          <p className="text-2xl font-bold" style={{ color: '#0D2137' }}>{agency._count.carriers}</p>
-                        </div>
-                      </div>
-                      <ArrowLeft className="w-5 h-5 text-gray-300 rotate-180 group-hover:translate-x-1 transition-transform" />
-                    </div>
-                  </Link>
-
-                  <Link
-                    href={`/super-admin/agencies/${agencyId}/appetite-rules`}
-                    className="bg-gray-50 rounded-lg p-4 hover:bg-gray-100 transition-colors group"
-                    data-testid="link-rules"
-                  >
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 rounded-lg flex items-center justify-center" style={{ backgroundColor: '#00E6A715' }}>
-                          <Settings className="w-5 h-5" style={{ color: '#00805F' }} />
-                        </div>
-                        <div>
-                          <p className="font-medium text-gray-900">Appetite Rules</p>
-                          <p className="text-2xl font-bold" style={{ color: '#00805F' }}>{agency._count.appetiteRules}</p>
-                        </div>
-                      </div>
-                      <ArrowLeft className="w-5 h-5 text-gray-300 rotate-180 group-hover:translate-x-1 transition-transform" />
-                    </div>
-                  </Link>
-
-                  <Link
-                    href={`/super-admin/agencies/${agencyId}/intake-forms`}
-                    className="bg-gray-50 rounded-lg p-4 hover:bg-gray-100 transition-colors group"
-                    data-testid="link-forms"
-                  >
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 rounded-lg flex items-center justify-center" style={{ backgroundColor: '#0D213715' }}>
-                          <FileText className="w-5 h-5" style={{ color: '#0D2137' }} />
-                        </div>
-                        <div>
-                          <p className="font-medium text-gray-900">Intake Forms</p>
-                          <p className="text-2xl font-bold" style={{ color: '#0D2137' }}>{agency._count.intakeForms}</p>
-                        </div>
-                      </div>
-                      <ArrowLeft className="w-5 h-5 text-gray-300 rotate-180 group-hover:translate-x-1 transition-transform" />
-                    </div>
-                  </Link>
-                </div>
-
-                <div className="bg-gray-50 rounded-lg p-4">
-                  <h3 className="text-sm font-medium text-gray-700 mb-3">Agency Details</h3>
-                  <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
-                    <div>
-                      <p className="text-gray-500">Subscription Tier</p>
-                      <p className="font-medium text-gray-900">{tierLabels[agency.subscriptionTier]}</p>
-                    </div>
-                    <div>
-                      <p className="text-gray-500">Risk Tolerance</p>
-                      <p className="font-medium text-gray-900">{toleranceLabels[agency.riskTolerance]}</p>
-                    </div>
-                    <div>
-                      <p className="text-gray-500">Allowed Markets</p>
-                      <p className="font-medium text-gray-900">{agency.allowedMarkets.join(', ')}</p>
-                    </div>
-                    <div>
-                      <p className="text-gray-500">Created</p>
-                      <p className="font-medium text-gray-900">{new Date(agency.createdAt).toLocaleDateString()}</p>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {activeTab === 'settings' && (
-              <div className="space-y-6">
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-2">Agency Name</label>
-                    <input
-                      type="text"
-                      value={form.name}
-                      onChange={(e) => setForm({ ...form, name: e.target.value })}
-                      className="w-full px-4 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#00E6A7]"
-                      data-testid="input-name"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-2">Status</label>
-                    <select
-                      value={form.status}
-                      onChange={(e) => setForm({ ...form, status: e.target.value as 'ACTIVE' | 'PAUSED' })}
-                      className="w-full px-4 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#00E6A7]"
-                      data-testid="select-status"
-                    >
-                      <option value="ACTIVE">Active</option>
-                      <option value="PAUSED">Paused</option>
-                    </select>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-2">Subscription Tier</label>
-                    <select
-                      value={form.subscriptionTier}
-                      onChange={(e) => setForm({ ...form, subscriptionTier: e.target.value as typeof form.subscriptionTier })}
-                      className="w-full px-4 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#00E6A7]"
-                      data-testid="select-tier"
-                    >
-                      <option value="SOLO">Solo</option>
-                      <option value="GROWTH">Growth</option>
-                      <option value="MULTI_LOCATION">Multi-Location</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-2">Risk Tolerance</label>
-                    <select
-                      value={form.riskTolerance}
-                      onChange={(e) => setForm({ ...form, riskTolerance: e.target.value as typeof form.riskTolerance })}
-                      className="w-full px-4 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#00E6A7]"
-                      data-testid="select-tolerance"
-                    >
-                      <option value="CONSERVATIVE">Conservative</option>
-                      <option value="BALANCED">Balanced</option>
-                      <option value="AGGRESSIVE">Aggressive</option>
-                    </select>
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">Allowed Markets</label>
-                  <div className="flex gap-4">
-                    <label className="flex items-center gap-2 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={form.allowedMarkets.includes('standard')}
-                        onChange={() => toggleMarket('standard')}
-                        className="w-4 h-4 rounded border-gray-300 text-[#00E6A7] focus:ring-[#00E6A7]"
-                        data-testid="checkbox-standard"
-                      />
-                      <span className="text-sm text-gray-700">Standard Market</span>
+            <fieldset className="mt-8">
+              <legend className={gg.label}>Allowed Markets</legend>
+              <div className="flex flex-wrap gap-[12px]">
+                {[
+                  { id: 'standard', label: 'Standard Market', testId: 'checkbox-standard' },
+                  { id: 'es', label: 'E&S Market', testId: 'checkbox-es' },
+                ].map((m) => {
+                  const on = form.allowedMarkets.includes(m.id);
+                  return (
+                    <label key={m.id} className={cn('flex cursor-pointer items-center gap-2.5 rounded-xl px-[16px] py-2.5 text-sm font-medium ring-1 transition-colors',
+                      on ? 'bg-emerald-50 text-brand-forest ring-emerald-300' : 'bg-white text-slate-700 ring-slate-200 hover:bg-slate-50')}>
+                      <input type="checkbox" checked={on} onChange={() => toggleMarket(m.id)} className={gg.check} data-testid={m.testId} />
+                      {m.label}
                     </label>
-                    <label className="flex items-center gap-2 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={form.allowedMarkets.includes('es')}
-                        onChange={() => toggleMarket('es')}
-                        className="w-4 h-4 rounded border-gray-300 text-[#00E6A7] focus:ring-[#00E6A7]"
-                        data-testid="checkbox-es"
-                      />
-                      <span className="text-sm text-gray-700">E&S Market</span>
-                    </label>
-                  </div>
-                </div>
-
-                <div>
-                  <label className="flex items-center gap-2 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={form.esRecommendationsEnabled}
-                      onChange={(e) => setForm({ ...form, esRecommendationsEnabled: e.target.checked })}
-                      className="w-4 h-4 rounded border-gray-300 text-[#00E6A7] focus:ring-[#00E6A7]"
-                      data-testid="checkbox-es-recommendations"
-                    />
-                    <span className="text-sm font-medium text-gray-700">Enable E&S Recommendations</span>
-                  </label>
-                  <p className="text-xs text-gray-500 mt-1 ml-6">When enabled, E&S carriers will be included in market recommendations.</p>
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">Internal Placement Notes</label>
-                  <textarea
-                    value={form.placementNotes}
-                    onChange={(e) => setForm({ ...form, placementNotes: e.target.value })}
-                    placeholder="Add internal notes about placement preferences, preferred carriers, or special instructions..."
-                    rows={4}
-                    className="w-full px-4 py-3 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#00E6A7] resize-none"
-                    data-testid="textarea-notes"
-                  />
-                </div>
-
-                <div className="pt-4 border-t border-gray-200 flex justify-end">
-                  <button
-                    onClick={saveAgency}
-                    disabled={isSaving}
-                    className="px-6 py-2 text-sm font-medium text-white rounded-lg disabled:opacity-50"
-                    style={{ backgroundColor: '#0D2137' }}
-                    data-testid="button-save"
-                  >
-                    {isSaving ? 'Saving...' : 'Save Changes'}
-                  </button>
-                </div>
+                  );
+                })}
               </div>
-            )}
+            </fieldset>
 
-            {activeTab === 'branding' && (
+            <div className="mt-8 flex items-start justify-between gap-[16px] rounded-2xl bg-slate-50/80 px-[20px] py-[16px] ring-1 ring-slate-200/70">
+              <div>
+                <p className={gg.h3}>Enable E&S Recommendations</p>
+                <p className={gg.hint}>When enabled, E&S carriers will be included in market recommendations.</p>
+              </div>
+              <GgSwitch
+                checked={form.esRecommendationsEnabled}
+                onChange={(v) => setForm({ ...form, esRecommendationsEnabled: v })}
+                label="Enable E&S Recommendations"
+                testId="checkbox-es-recommendations"
+              />
+            </div>
+
+            <div className="mt-8">
+              <label htmlFor="agency-notes" className={gg.label}>Internal Placement Notes</label>
+              <textarea
+                id="agency-notes"
+                value={form.placementNotes}
+                onChange={(e) => setForm({ ...form, placementNotes: e.target.value })}
+                placeholder="Add internal notes about placement preferences, preferred carriers, or special instructions..."
+                rows={4}
+                className={gg.textarea}
+                data-testid="textarea-notes"
+              />
+            </div>
+            {saveBar('button-save')}
+          </section>
+        )}
+
+        {activeTab === 'branding' && (
+          <section className={cn(gg.card, gg.cardBody)}>
+            <h2 className={cn(gg.h2, 'mb-6')}>Branding</h2>
+            <div className="grid grid-cols-1 gap-8 lg:grid-cols-[1fr_280px]">
               <div className="space-y-6">
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">Logo URL</label>
-                  <input
-                    type="text"
-                    value={form.logoUrl}
-                    onChange={(e) => setForm({ ...form, logoUrl: e.target.value })}
-                    placeholder="https://example.com/logo.png"
-                    className="w-full px-4 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#00E6A7]"
-                    data-testid="input-logo"
-                  />
+                  <label htmlFor="agency-logo" className={gg.label}>Logo URL</label>
+                  <input id="agency-logo" type="text" value={form.logoUrl} onChange={(e) => setForm({ ...form, logoUrl: e.target.value })} placeholder="https://example.com/logo.png" className={gg.input} data-testid="input-logo" />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">Brand Primary Color</label>
-                  <div className="flex gap-3">
-                    <input
-                      type="text"
-                      value={form.brandPrimaryColor}
-                      onChange={(e) => setForm({ ...form, brandPrimaryColor: e.target.value })}
-                      placeholder="#0D2137"
-                      className="flex-1 px-4 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#00E6A7]"
-                      data-testid="input-color"
-                    />
+                  <label htmlFor="agency-color" className={gg.label}>Brand Primary Color</label>
+                  <div className="flex gap-[12px]">
+                    <input id="agency-color" type="text" value={form.brandPrimaryColor} onChange={(e) => setForm({ ...form, brandPrimaryColor: e.target.value })} placeholder="#0D2137" className={cn(gg.input, 'flex-1')} data-testid="input-color" />
                     {form.brandPrimaryColor && (
-                      <div 
-                        className="w-10 h-10 rounded-lg border border-gray-200"
-                        style={{ backgroundColor: form.brandPrimaryColor }}
-                      />
+                      <span className="h-[42px] w-[42px] shrink-0 rounded-xl ring-1 ring-slate-200" style={{ backgroundColor: form.brandPrimaryColor }} aria-hidden="true" />
                     )}
                   </div>
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">Proposal Footer Text</label>
-                  <textarea
-                    value={form.proposalFooterText}
-                    onChange={(e) => setForm({ ...form, proposalFooterText: e.target.value })}
-                    placeholder="Contact us at info@agency.com for questions."
-                    rows={3}
-                    className="w-full px-4 py-3 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#00E6A7] resize-none"
-                    data-testid="input-footer"
-                  />
-                </div>
-
-                <div className="pt-4 border-t border-gray-200 flex justify-end">
-                  <button
-                    onClick={saveAgency}
-                    disabled={isSaving}
-                    className="px-6 py-2 text-sm font-medium text-white rounded-lg disabled:opacity-50"
-                    style={{ backgroundColor: '#0D2137' }}
-                    data-testid="button-save-branding"
-                  >
-                    {isSaving ? 'Saving...' : 'Save Changes'}
-                  </button>
+                  <label htmlFor="agency-footer" className={gg.label}>Proposal Footer Text</label>
+                  <textarea id="agency-footer" value={form.proposalFooterText} onChange={(e) => setForm({ ...form, proposalFooterText: e.target.value })} placeholder="Contact us at info@agency.com for questions." rows={3} className={gg.textarea} data-testid="input-footer" />
                 </div>
               </div>
-            )}
-
-            {activeTab === 'users' && (
-              <div className="space-y-4">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-sm font-medium text-gray-700">Agency Users ({users.length})</h3>
-                  <Link
-                    href={`/super-admin/users?agencyId=${agencyId}&create=true`}
-                    className="inline-flex items-center gap-2 px-3 py-1.5 text-sm font-medium rounded-lg text-[#0D2137]"
-                    style={{ backgroundColor: '#00E6A7' }}
-                    data-testid="button-add-user"
-                  >
-                    Add User
-                  </Link>
+              <div>
+                <p className={cn(gg.section, 'mb-[12px]')}>Proposal preview</p>
+                <div className="overflow-hidden rounded-2xl bg-white ring-1 ring-slate-200 shadow-card">
+                  <div className="h-2" style={{ backgroundColor: form.brandPrimaryColor || '#0F5B3E' }} aria-hidden="true" />
+                  <div className="p-[20px]">
+                    <div className="flex items-center gap-[12px]">
+                      <span className="flex h-9 w-9 items-center justify-center rounded-lg text-sm font-bold text-white" style={{ backgroundColor: form.brandPrimaryColor || '#0F5B3E' }} aria-hidden="true">
+                        {(form.name || agency.name).charAt(0).toUpperCase()}
+                      </span>
+                      <span className="truncate text-sm font-semibold text-slate-900">{form.name || agency.name}</span>
+                    </div>
+                    <div className="mt-[16px] space-y-2" aria-hidden="true">
+                      <div className="h-2 w-full rounded bg-slate-100" />
+                      <div className="h-2 w-4/5 rounded bg-slate-100" />
+                      <div className="h-2 w-3/5 rounded bg-slate-100" />
+                    </div>
+                    <p className="mb-0 mt-[16px] border-t border-slate-100 pt-[12px] text-[11px] leading-4 text-slate-500">{form.proposalFooterText || 'Your footer text appears here.'}</p>
+                  </div>
                 </div>
-                <div className="overflow-x-auto">
-                  <table className="w-full">
-                    <thead>
-                      <tr className="border-b border-gray-200">
-                        <th className="text-left text-xs font-medium text-gray-500 uppercase py-3">User</th>
-                        <th className="text-left text-xs font-medium text-gray-500 uppercase py-3">Role</th>
-                        <th className="text-left text-xs font-medium text-gray-500 uppercase py-3">Status</th>
-                        <th className="text-left text-xs font-medium text-gray-500 uppercase py-3">Last Login</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-gray-100">
-                      {users.length === 0 ? (
-                        <tr>
-                          <td colSpan={4} className="py-8 text-center text-gray-500">No users in this agency</td>
-                        </tr>
-                      ) : (
-                        users.map((user) => (
-                          <tr key={user.id} className="hover:bg-gray-50" data-testid={`row-user-${user.id}`}>
-                            <td className="py-3">
-                              <div className="flex items-center gap-3">
-                                <div className="w-8 h-8 rounded-full flex items-center justify-center" style={{ backgroundColor: '#0D213715' }}>
-                                  <User className="w-4 h-4" style={{ color: '#0D2137' }} />
-                                </div>
-                                <div>
-                                  <p className="font-medium text-gray-900">
-                                    {user.firstName || user.lastName
-                                      ? `${user.firstName || ''} ${user.lastName || ''}`.trim()
-                                      : 'Unnamed User'}
-                                  </p>
-                                  <p className="text-xs text-gray-500">{user.email || 'No email'}</p>
-                                </div>
+              </div>
+            </div>
+            {saveBar('button-save-branding')}
+          </section>
+        )}
+
+        {activeTab === 'users' && (
+          <section className={gg.card}>
+            <div className={gg.cardHead}>
+              <h2 className={cn(gg.h2, 'flex items-center gap-[12px]')}>
+                <Users className="h-6 w-6 fill-amber-400 text-amber-500" aria-hidden="true" />
+                Agency Users <span className="font-sans text-base font-medium text-slate-400">({users.length})</span>
+              </h2>
+              <Link href={`/super-admin/users?agencyId=${agencyId}&create=true`} className={gg.btn.primary} data-testid="button-add-user">
+                <UserPlus className="h-4 w-4" aria-hidden="true" />
+                Add User
+              </Link>
+            </div>
+            <div className={gg.table.wrap}>
+              <table className={cn(gg.table.table, 'min-w-[560px]')}>
+                <thead>
+                  <tr>
+                    {['User', 'Role', 'Status', 'Last Login'].map((h) => <th key={h} scope="col" className={gg.table.th}>{h}</th>)}
+                  </tr>
+                </thead>
+                <tbody>
+                  {users.length === 0 ? (
+                    <GgEmptyRow colSpan={4} icon={Users} title="No users in this agency" hint="Add the agency's first user to get them started." />
+                  ) : (
+                    users.map((user) => {
+                      const name = user.firstName || user.lastName ? `${user.firstName || ''} ${user.lastName || ''}`.trim() : 'Unnamed User';
+                      const initials = (user.firstName?.[0] || '') + (user.lastName?.[0] || '') || (user.email?.[0] || '?');
+                      return (
+                        <tr key={user.id} className={gg.table.row} data-testid={`row-user-${user.id}`}>
+                          <td className={gg.table.td}>
+                            <div className="flex items-center gap-[12px]">
+                              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-xs font-semibold uppercase text-brand-forest ring-1 ring-emerald-600/10" aria-hidden="true">{initials}</span>
+                              <div className="min-w-0">
+                                <p className="mb-0 truncate font-medium text-slate-900">{name}</p>
+                                <p className="mb-0 truncate text-xs text-slate-500">{user.email || 'No email'}</p>
                               </div>
-                            </td>
-                            <td className="py-3">
-                              <span className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${
-                                user.role === 'ADMIN' ? 'bg-blue-100 text-blue-700' : 'bg-gray-100 text-gray-700'
-                              }`}>
-                                {roleLabel(user.role)}
-                              </span>
-                            </td>
-                            <td className="py-3">
-                              <span className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${
-                                user.isActive ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'
-                              }`}>
-                                {user.isActive ? 'Active' : 'Inactive'}
-                              </span>
-                            </td>
-                            <td className="py-3 text-sm text-gray-500">
-                              {user.lastLoginAt ? formatTimeAgo(user.lastLoginAt) : 'Never'}
-                            </td>
-                          </tr>
-                        ))
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
+                            </div>
+                          </td>
+                          <td className={gg.table.td}>
+                            <GgPill tone={user.role === 'ADMIN' ? 'blue' : 'slate'}>{roleLabel(user.role)}</GgPill>
+                          </td>
+                          <td className={gg.table.td}>
+                            {user.isActive ? <GgPill icon={CheckCircle}>Active</GgPill> : <GgPill tone="rose">Inactive</GgPill>}
+                          </td>
+                          <td className={cn(gg.table.td, 'text-slate-500')}>
+                            {user.lastLoginAt ? formatTimeAgo(user.lastLoginAt) : 'Never'}
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        )}
       </main>
     </div>
   );
