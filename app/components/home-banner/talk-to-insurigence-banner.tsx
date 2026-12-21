@@ -78,7 +78,7 @@ const WhoIsItForBanner = () => {
           variants={fadeUp}
           className="text-3xl sm:text-3xl md:text-4xl lg:text-5xl font-normal tracking-tight leading-tight pt-20 mb-6"
           style={{
-            fontFamily: "Helvetica",
+            fontFamily: 'var(--font-ui)',
             letterSpacing: "-0.03em",
           }}
         >
@@ -94,7 +94,7 @@ const WhoIsItForBanner = () => {
         <motion.p
           variants={fadeUp}
           className="sm:text-base md:text-lg lg:text-xl max-w-3xl mx-auto leading-relaxed text-white/90"
-          style={{ fontFamily: "Helvetica" }}
+          style={{ fontFamily: 'var(--font-ui)' }}
         >
           Our team is working closely with agencies and commercial insurance professionals as we prepare for launch, and we welcome the opportunity to connect.
         </motion.p>

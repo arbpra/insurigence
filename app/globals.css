@@ -4,6 +4,8 @@
 
 :root {
   --font-inter: 'Inter', sans-serif;
+  /* The app's one typeface. */
+  --font-ui: "Segoe UI", -apple-system, BlinkMacSystemFont, "Helvetica Neue", Roboto, Arial, sans-serif;
   --font-mono: 'JetBrains Mono', monospace;
 
   /* Insurigence Brand Tokens - Updated 2026 */
@@ -39,7 +41,7 @@ body {
 }
 
 body {
-  font-family: var(--font-inter);
+  font-family: var(--font-ui);
   background-color: var(--brand-background);
   color: var(--brand-text);
   min-width: 100%;

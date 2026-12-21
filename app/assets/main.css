@@ -42,7 +42,8 @@
   --gray-color: #F6F3FE;
   --gray-color-2: #EEE3FA;
   --gray-color-3: #E6E6E6;
-  --heading-font: "Helvetica", sans-serif;
+  --heading-font: var(--font-ui);
+  --body-font: var(--font-ui);
 }
 
 /*--------------------------------------------------------------
@@ -10686,7 +10687,7 @@ label {
   color: var(--title);
   box-shadow: none;
   text-align: center;
-  font-family: "Urbanist", sans-serif;
+  font-family: var(--font-ui);
   font-size: 24px;
   font-style: normal;
   font-weight: 600;

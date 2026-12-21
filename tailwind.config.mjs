@@ -30,7 +30,9 @@ export default {
         },
       },
       fontFamily: {
-        display: ["var(--font-display)", "Georgia", "serif"],
+        // Segoe UI everywhere (falls back to the system UI font off Windows).
+        sans: ["var(--font-ui)"],
+        display: ["var(--font-ui)"],
       },
       boxShadow: {
         xs: "0 1px 2px 0 rgb(15 23 42 / 0.05)",

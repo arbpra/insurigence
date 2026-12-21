@@ -128,12 +128,12 @@ export default function ForgotPasswordPage() {
           <motion.h1
             variants={fadeUp}
             className="text-3xl md:text-4xl font-normal tracking-tight leading-tight mb-6"
-            style={{ fontFamily: 'Helvetica', letterSpacing: '-0.03em' }}
+            style={{ fontFamily: 'var(--font-ui)', letterSpacing: '-0.03em' }}
           >
             <span className="text-white">Welcome to</span>{' '}
             <span className="text-[#00E6A7]">Insurigence</span>
           </motion.h1>
-          <motion.p variants={fadeUp} className="text-lg lg:text-xl max-w-3xl leading-relaxed mb-10 text-white/90" style={{ fontFamily: 'Helvetica' }}>
+          <motion.p variants={fadeUp} className="text-lg lg:text-xl max-w-3xl leading-relaxed mb-10 text-white/90" style={{ fontFamily: 'var(--font-ui)' }}>
             The modern platform for high-performing insurance teams.
           </motion.p>
           <div className="mt-auto pb-1">

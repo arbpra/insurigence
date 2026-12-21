@@ -45,11 +45,12 @@ export const gg = {
     danger: 'inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-xs font-semibold text-rose-600 transition-colors hover:bg-rose-50 hover:text-rose-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500/30',
   },
   table: {
-    wrap: 'overflow-x-auto px-[12px] pb-[16px] sm:px-[20px]',
-    table: 'w-full border-separate border-spacing-0 text-sm',
-    th: 'bg-slate-50 px-[12px] py-[12px] text-left text-xs font-semibold uppercase tracking-wide text-slate-600 first:rounded-l-xl last:rounded-r-xl whitespace-nowrap',
-    row: 'group/row transition-colors hover:bg-emerald-50/40',
-    td: 'border-b border-slate-100 px-[12px] py-3.5 align-middle group-last/row:border-b-0',
+    // Framed table: deep-green header with a gold rule, light row and column lines, soft zebra rows.
+    wrap: 'mx-[16px] mb-6 overflow-x-auto rounded-2xl bg-white shadow-[0_1px_2px_rgb(15_40_30/0.04)] ring-1 ring-slate-200/90 sm:mx-6',
+    table: 'mb-0 w-full border-separate border-spacing-0 text-sm',
+    th: 'whitespace-nowrap border-b-2 border-r border-b-[#D4A537] border-r-white/10 bg-gradient-to-b from-[#16704F] to-brand-forest px-[16px] py-3.5 text-left text-[11px] font-semibold uppercase tracking-[0.08em] text-white/95 last:border-r-0',
+    row: 'group/row transition-colors duration-150 odd:bg-white even:bg-[#F7FAF7] hover:!bg-emerald-50/80',
+    td: 'border-b border-r border-slate-200/60 px-[16px] py-3.5 align-middle last:border-r-0 group-last/row:border-b-0',
   },
 };
 

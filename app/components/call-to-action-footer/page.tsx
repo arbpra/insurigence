@@ -65,7 +65,7 @@ const CallToActionFooter = () => {
 
         <motion.h1
           variants={fadeUp}
-          className="text-3xl sm:text-4xl md:text-5xl lg:text-4xl font-normal tracking-tight mb-6 leading-tight text-center [letter-spacing:-0.03em] font-[Helvetica]"
+          className="text-3xl sm:text-4xl md:text-5xl lg:text-4xl font-normal tracking-tight mb-6 leading-tight text-center [letter-spacing:-0.03em] font-sans"
         >
           A Smarter Commercial Workflow Starts Here
         </motion.h1>
@@ -73,7 +73,7 @@ const CallToActionFooter = () => {
         <motion.p
           variants={fadeUp}
           className="text-base sm:text-lg md:text-xl max-w-2xl mx-auto leading-relaxed mb-10 text-center font-normal"
-          style={{ fontFamily: "Helvetica" }}
+          style={{ fontFamily: 'var(--font-ui)' }}
         >
           Commercial insurance will continue to grow in complexity. The tools supporting agents should evolve with it.
         </motion.p>

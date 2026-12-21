@@ -86,9 +86,9 @@ const WhoIsItForCTA = () => {
 
                 <motion.h1
                   variants={fadeUp}
-                  className="text-3xl sm:text-4xl md:text-5xl lg:text-4xl font-normal tracking-tight mb-6 leading-tight text-left [letter-spacing:-0.03em] font-[Helvetica]"
+                  className="text-3xl sm:text-4xl md:text-5xl lg:text-4xl font-normal tracking-tight mb-6 leading-tight text-left [letter-spacing:-0.03em] font-sans"
                   style={{
-                    fontFamily: "Helvetica",
+                    fontFamily: 'var(--font-ui)',
                     letterSpacing: "-0.03em",
                   }}
                 >

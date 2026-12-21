@@ -73,7 +73,7 @@ const CallToAction = () => {
             <motion.h1
               variants={fadeUp}
               className="text-2xl sm:text-3xl md:text-4xl lg:text-4xl font-normal tracking-tight text-left mb-4"
-              style={{ fontFamily: "Helvetica" }}
+              style={{ fontFamily: 'var(--font-ui)' }}
             >
               <span className="text-[#00E6A7]">Stop guessing</span>{" "}
               <span className="text-white">class codes &</span>{" "}

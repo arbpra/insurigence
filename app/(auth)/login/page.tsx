@@ -111,7 +111,7 @@ function LoginContent() {
             variants={fadeUp}
             className="text-3xl sm:text-3xl md:text-4xl lg:text-4xl font-normal tracking-tight leading-tight mb-6"
             style={{
-              fontFamily: "Helvetica",
+              fontFamily: 'var(--font-ui)',
               letterSpacing: "-0.03em",
               textAlign: "left",
             }}
@@ -128,7 +128,7 @@ function LoginContent() {
           <motion.p
             variants={fadeUp}
             className="text-sm sm:text-base md:text-lg lg:text-xl max-w-3xl leading-relaxed mb-10 text-white/90"
-            style={{ fontFamily: "Helvetica" }}
+            style={{ fontFamily: 'var(--font-ui)' }}
           >
             The modern platform for high-performing insurance teams.
           </motion.p>

@@ -10,7 +10,8 @@ import {
 } from 'lucide-react';
 import LeadDetailsModal from '@/components/LeadDetailsModal';
 import { EmptyState, Skeleton, badgeClass, cn, dotClass, type Tone } from '@/components/ui';
-import { CardWave, HeroIllustration, Ribbons } from '@/components/admin/OverviewArt';
+import { CardWave, Ribbons } from '@/components/admin/OverviewArt';
+import { gg } from '@/components/admin/gg';
 
 interface KPIs {
   totalAgencies: number;
@@ -65,16 +66,19 @@ const STATUS_CONFIG: Record<string, { label: string; tone: Tone }> = {
   LOST: { label: 'Lost', tone: 'red' },
 };
 
-/** Icon and colours for each KPI card: icon disc, soft card tint and bottom wave. */
-const CARD_LOOK: Record<string, { icon: LucideIcon; disc: string; tint: string; wave: string }> = {
-  'NEW LEADS': { icon: Sprout, disc: 'bg-emerald-100/80 text-emerald-600', tint: 'from-white via-white to-emerald-50', wave: 'text-emerald-200' },
-  EVALUATED: { icon: ScanFace, disc: 'bg-violet-100/80 text-violet-600', tint: 'from-white via-white to-violet-50', wave: 'text-violet-200' },
-  QUOTED: { icon: FileText, disc: 'bg-amber-100/90 text-amber-600', tint: 'from-white via-white to-amber-50', wave: 'text-amber-200' },
-  'PROPOSALS SENT': { icon: Send, disc: 'bg-cyan-100/80 text-cyan-600', tint: 'from-white via-white to-cyan-50', wave: 'text-cyan-200' },
-  'TOTAL AGENCIES': { icon: Building2, disc: 'bg-emerald-100/80 text-emerald-700', tint: 'from-white to-emerald-50/70', wave: 'text-emerald-100' },
-  'ACTIVE AGENCIES': { icon: Activity, disc: 'bg-teal-100/80 text-teal-600', tint: 'from-white to-teal-50/70', wave: 'text-teal-100' },
-  'TOTAL USERS': { icon: UsersRound, disc: 'bg-blue-100/80 text-blue-600', tint: 'from-white to-blue-50/70', wave: 'text-blue-100' },
-  'ACTIVE USERS': { icon: UserRoundCheck, disc: 'bg-rose-100/80 text-rose-600', tint: 'from-white to-rose-50/70', wave: 'text-rose-100' },
+/**
+ * Look of each KPI card. Pipeline cards are filled gradients (dark enough for white text);
+ * Platform cards are white with a gradient icon tile, a matching top bar and a soft corner glow.
+ */
+const CARD_LOOK: Record<string, { icon: LucideIcon; fill: string; shadow: string; tile: string; glow: string }> = {
+  'NEW LEADS': { icon: Sprout, fill: 'from-[#0B4A31] via-[#0F5B3E] to-[#178A5C]', shadow: 'shadow-[0_18px_40px_-16px_rgb(15_91_62/0.65)]', tile: '', glow: '' },
+  EVALUATED: { icon: ScanFace, fill: 'from-[#4C1D95] via-[#5B21B6] to-[#7C3AED]', shadow: 'shadow-[0_18px_40px_-16px_rgb(91_33_182/0.6)]', tile: '', glow: '' },
+  QUOTED: { icon: FileText, fill: 'from-[#92400E] via-[#B45309] to-[#D98A1A]', shadow: 'shadow-[0_18px_40px_-16px_rgb(180_83_9/0.6)]', tile: '', glow: '' },
+  'PROPOSALS SENT': { icon: Send, fill: 'from-[#164E63] via-[#0E7490] to-[#0891B2]', shadow: 'shadow-[0_18px_40px_-16px_rgb(14_116_144/0.6)]', tile: '', glow: '' },
+  'TOTAL AGENCIES': { icon: Building2, fill: '', shadow: 'shadow-[0_8px_18px_-6px_rgb(5_150_105/0.55)]', tile: 'from-emerald-500 to-[#0F5B3E]', glow: 'bg-emerald-400/15' },
+  'ACTIVE AGENCIES': { icon: Activity, fill: '', shadow: 'shadow-[0_8px_18px_-6px_rgb(13_148_136/0.55)]', tile: 'from-teal-400 to-teal-700', glow: 'bg-teal-400/15' },
+  'TOTAL USERS': { icon: UsersRound, fill: '', shadow: 'shadow-[0_8px_18px_-6px_rgb(37_99_235/0.5)]', tile: 'from-blue-400 to-blue-700', glow: 'bg-blue-400/15' },
+  'ACTIVE USERS': { icon: UserRoundCheck, fill: '', shadow: 'shadow-[0_8px_18px_-6px_rgb(225_29_72/0.5)]', tile: 'from-rose-400 to-rose-600', glow: 'bg-rose-400/15' },
 };
 
 /** Timeline icon for each kind of activity. */
@@ -239,28 +243,52 @@ export default function SuperAdminHome() {
       <div className="pointer-events-none absolute inset-x-0 top-0 h-[520px] bg-[radial-gradient(60%_80%_at_85%_0%,rgb(233_196_106/0.22),transparent_70%),radial-gradient(50%_70%_at_10%_10%,rgb(46_138_94/0.10),transparent_70%)]" aria-hidden="true" />
 
       {/* ── Hero ── */}
-      <section className="relative">
-        <div className="relative max-w-7xl mx-auto px-[16px] sm:px-6 lg:px-8 pt-8 pb-14 lg:pt-10 lg:pb-20">
-          <div className="flex items-center justify-between gap-6">
+      <section className="relative max-w-7xl mx-auto px-[16px] sm:px-6 lg:px-8 pt-6 lg:pt-8">
+        <div className="relative isolate overflow-hidden rounded-[22px] bg-gradient-to-br from-[#082F21] via-[#0F5B3E] to-[#137049] px-[20px] py-[24px] text-white shadow-[0_24px_50px_-24px_rgb(8_47_33/0.7)] ring-1 ring-inset ring-white/10 sm:px-8 sm:py-8 lg:px-10">
+          {/* Decoration: gold top line, faint grid, gold and mint glows */}
+          <div className="absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-transparent via-[#E9C46A] to-transparent" aria-hidden="true" />
+          <div
+            className="pointer-events-none absolute inset-0 -z-10 opacity-[0.35] [background-image:linear-gradient(rgb(255_255_255/0.07)_1px,transparent_1px),linear-gradient(90deg,rgb(255_255_255/0.07)_1px,transparent_1px)] [background-size:32px_32px] [mask-image:radial-gradient(70%_90%_at_80%_20%,black,transparent)]"
+            aria-hidden="true"
+          />
+          <div className="pointer-events-none absolute -right-24 -top-32 -z-10 h-80 w-80 rounded-full bg-[#E9C46A]/25 blur-3xl" aria-hidden="true" />
+          <div className="pointer-events-none absolute -bottom-32 left-1/4 -z-10 h-64 w-64 rounded-full bg-emerald-300/15 blur-3xl" aria-hidden="true" />
+
+          <div className="flex flex-col gap-[24px] lg:flex-row lg:items-center lg:justify-between">
             <div className="min-w-0">
-              <p className="flex items-center gap-2 text-[15px] text-slate-500">
-                <CalendarDays className="h-[18px] w-[18px] text-slate-400" aria-hidden="true" />
+              <p className="mb-0 inline-flex items-center gap-2 rounded-full bg-white/10 px-[12px] py-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-white/80 ring-1 ring-inset ring-white/15">
+                <CalendarDays className="h-3.5 w-3.5 text-[#E9C46A]" aria-hidden="true" />
                 {formatPageDate()}
               </p>
-              <div className="mt-[12px] flex flex-wrap items-center gap-x-4 gap-y-2">
-                <h1 className="font-display text-4xl font-bold leading-[1.1] tracking-tight text-slate-900 sm:text-5xl">
-                  {getGreeting()}, <span className="text-brand-gold">{firstName}</span>
+              <div className="mt-[16px] flex flex-wrap items-center gap-x-[12px] gap-y-2">
+                <h1 className="mb-0 text-[24px] font-semibold leading-tight tracking-[-0.01em] text-white sm:text-[28px]">
+                  {getGreeting()}, <span className="bg-gradient-to-r from-[#F3D98B] to-[#D9A43A] bg-clip-text text-transparent">{firstName}</span>
                 </h1>
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-[12px] py-1 text-xs font-semibold text-brand-forest ring-1 ring-inset ring-emerald-600/15">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-[#E9C46A]/15 px-[10px] py-0.5 text-[11px] font-semibold uppercase tracking-wide text-[#F3D98B] ring-1 ring-inset ring-[#E9C46A]/35">
                   <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />Super Admin
                 </span>
               </div>
-              <p className="mt-[16px] text-base text-slate-600">Activity across every agency on Insurigence, over the last 30 days.</p>
+              <p className="mb-0 mt-[8px] max-w-xl text-[15px] text-white/70">Activity across every agency on Insurigence, over the last 30 days.</p>
             </div>
-            <HeroIllustration className="hidden md:block h-40 w-auto shrink-0 lg:h-48" />
+
+            {/* This week at a glance */}
+            <div className="grid shrink-0 grid-cols-3 divide-x divide-white/10 rounded-2xl bg-white/[0.07] ring-1 ring-inset ring-white/15 backdrop-blur-sm" data-testid="hero-this-week">
+              {[
+                { label: 'New leads', value: kpis?.newLeadsThisWeek },
+                { label: 'Proposals closed', value: kpis?.proposalsClosedThisWeek },
+                { label: 'Agencies added', value: kpis?.agenciesOnboardedThisWeek },
+              ].map((s) => (
+                <div key={s.label} className="px-[12px] py-[14px] sm:px-6">
+                  <div className="text-[24px] font-bold leading-none tabular-nums text-white">
+                    {isLoading ? <Skeleton className="h-6 w-8 bg-white/20" /> : (s.value ?? 0).toLocaleString('en-US')}
+                  </div>
+                  <div className="mt-[8px] text-[10px] font-medium uppercase leading-snug tracking-[0.06em] text-white/60 sm:whitespace-nowrap sm:text-[11px] sm:tracking-[0.08em]">{s.label}</div>
+                </div>
+              ))}
+              <div className="col-span-3 border-t border-white/10 px-[16px] py-2 text-center text-[11px] font-medium uppercase tracking-[0.12em] text-[#E9C46A] sm:px-6">This week</div>
+            </div>
           </div>
         </div>
-        <Ribbons className="pointer-events-none absolute inset-x-0 bottom-0 h-16 w-full lg:h-20" />
       </section>
 
       <main className="relative max-w-7xl mx-auto px-[16px] sm:px-6 lg:px-8 pt-6 pb-10 space-y-10">
@@ -271,8 +299,8 @@ export default function SuperAdminHome() {
             <section key={group.title} aria-labelledby={`kpi-group-${group.title}`}>
               <div className="mb-[16px] flex items-center justify-between gap-[12px]">
                 <div className="flex items-baseline gap-[12px]">
-                  <GroupIcon className={cn('h-6 w-6 self-center', group.iconClass)} aria-hidden="true" />
-                  <h2 id={`kpi-group-${group.title}`} className="font-display text-2xl font-bold tracking-tight text-slate-900">{group.title}</h2>
+                  <GroupIcon className={cn('h-5 w-5 self-center', group.iconClass)} aria-hidden="true" />
+                  <h2 id={`kpi-group-${group.title}`} className="mb-0 text-[19px] font-semibold tracking-[-0.01em] text-slate-900">{group.title}</h2>
                   <span className="whitespace-nowrap border-l border-slate-300 pl-3 text-sm text-slate-500">{group.note}</span>
                 </div>
                 {group.title === 'Pipeline' && (
@@ -290,45 +318,68 @@ export default function SuperAdminHome() {
                   const Icon = look.icon;
                   const isTrend = card.label === 'NEW LEADS';
                   const isOnboarded = card.label === 'TOTAL AGENCIES';
+                  const filled = group.big;
+                  const subtext = card.subtext || 'In the last 30 days';
                   return (
                     <div
                       key={card.label}
                       className={cn(
-                        'group relative overflow-hidden rounded-3xl border border-white bg-gradient-to-b p-[20px] shadow-[0_1px_2px_rgb(15_40_30/0.04),0_10px_30px_-12px_rgb(15_40_30/0.16)] ring-1 ring-slate-200/60',
-                        'transition-[box-shadow,transform] duration-300 ease-out-soft hover:-translate-y-1 hover:shadow-[0_2px_4px_rgb(15_40_30/0.05),0_20px_40px_-14px_rgb(15_40_30/0.24)] motion-reduce:transform-none',
-                        group.big ? 'pb-12' : 'pb-6',
-                        look.tint,
+                        'group relative isolate overflow-hidden rounded-2xl p-[20px] transition-[box-shadow,transform] duration-300 ease-out-soft hover:-translate-y-1 motion-reduce:transform-none',
+                        filled
+                          ? cn('bg-gradient-to-br pb-[22px] text-white ring-1 ring-inset ring-white/10', look.fill, look.shadow)
+                          : 'bg-white shadow-[0_1px_2px_rgb(15_40_30/0.05),0_10px_28px_-14px_rgb(15_40_30/0.18)] ring-1 ring-slate-200/80 hover:shadow-[0_2px_4px_rgb(15_40_30/0.05),0_20px_40px_-16px_rgb(15_40_30/0.26)]',
                       )}
                       data-testid={`kpi-${testKey(card.label)}`}
                     >
-                      {group.big && <CardWave className={cn('pointer-events-none absolute inset-x-0 bottom-0 h-14 w-full transition-transform duration-500 ease-out-soft group-hover:scale-y-110 origin-bottom', look.wave)} />}
-                      <div className="relative flex items-center gap-[12px]">
-                        <span className={cn('flex h-12 w-12 shrink-0 items-center justify-center rounded-full shadow-[inset_0_1px_0_rgb(255_255_255/0.8)]', look.disc)} aria-hidden="true">
-                          <Icon className="h-6 w-6" />
+                      {filled ? (
+                        <>
+                          {/* Sheen, glow and a large watermark icon */}
+                          <div className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(120%_80%_at_100%_0%,rgb(255_255_255/0.22),transparent_55%)]" aria-hidden="true" />
+                          <div className="pointer-events-none absolute -bottom-10 -left-10 -z-10 h-32 w-32 rounded-full bg-white/10 blur-2xl" aria-hidden="true" />
+                          <Icon className="pointer-events-none absolute -bottom-5 -right-4 -z-10 h-28 w-28 rotate-[-12deg] text-white/[0.09] transition-transform duration-500 ease-out-soft group-hover:rotate-0 group-hover:scale-110" aria-hidden="true" />
+                          <CardWave className="pointer-events-none absolute inset-x-0 bottom-0 -z-10 h-12 w-full text-white/[0.07]" />
+                        </>
+                      ) : (
+                        <>
+                          <div className={cn('absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r', look.tile)} aria-hidden="true" />
+                          <div className={cn('pointer-events-none absolute -right-8 -top-8 -z-10 h-28 w-28 rounded-full blur-2xl transition-transform duration-500 group-hover:scale-125', look.glow)} aria-hidden="true" />
+                        </>
+                      )}
+                      <div className="flex items-center justify-between gap-[12px]">
+                        <p className={cn('mb-0 text-[12px] font-semibold uppercase tracking-[0.1em]', filled ? 'text-white/80' : 'text-slate-500')}>{label(card.label)}</p>
+                        <span
+                          className={cn(
+                            'flex h-10 w-10 shrink-0 items-center justify-center rounded-xl',
+                            filled
+                              ? 'bg-white/15 ring-1 ring-inset ring-white/25 backdrop-blur-sm'
+                              : cn('bg-gradient-to-br text-white ring-1 ring-inset ring-white/20', look.tile, look.shadow),
+                          )}
+                          aria-hidden="true"
+                        >
+                          <Icon className="h-5 w-5" />
                         </span>
-                        <p className="text-[15px] font-semibold text-slate-800">{label(card.label)}</p>
                       </div>
-                      <div className="relative mt-[16px] font-display text-[2.5rem] font-bold leading-none tabular-nums text-slate-900" data-testid={`value-${testKey(card.label)}`}>
-                        {isLoading ? <Skeleton className="h-9 w-16" /> : card.value.toLocaleString('en-US')}
+                      <div
+                        className={cn('mt-[14px] text-[34px] font-bold leading-none tracking-[-0.02em] tabular-nums', filled ? 'text-white' : 'text-slate-900')}
+                        data-testid={`value-${testKey(card.label)}`}
+                      >
+                        {isLoading ? <Skeleton className={cn('h-9 w-16', filled && 'bg-white/20')} /> : card.value.toLocaleString('en-US')}
                       </div>
-                      <div className="relative mt-[12px] flex min-h-[1.5rem] items-center gap-2 text-[13px]">
-                        {isLoading ? <Skeleton className="h-3 w-28" /> : isTrend ? (
+                      <div className={cn('mt-[14px] flex min-h-[1.5rem] items-center gap-2 text-[13px]', filled && 'border-t border-white/15 pt-[12px]')}>
+                        {isLoading ? <Skeleton className={cn('h-3 w-28', filled && 'bg-white/20')} /> : isTrend ? (
                           <>
-                            <span className={cn('inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-xs font-semibold',
-                              weeklyChange >= 0 ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700')}>
+                            <span className="inline-flex items-center gap-0.5 rounded-full bg-white/20 px-2 py-0.5 text-xs font-semibold text-white ring-1 ring-inset ring-white/25">
                               {weeklyChange >= 0 ? <ArrowUp className="h-3 w-3" aria-hidden="true" /> : <ArrowDown className="h-3 w-3" aria-hidden="true" />}
                               {Math.abs(weeklyChange)}%
                             </span>
-                            <span className="text-slate-500">this week vs last</span>
+                            <span className="text-white/85">this week vs last</span>
                           </>
                         ) : isOnboarded ? (
                           <span className="inline-flex items-center gap-1.5 font-medium text-emerald-700">
                             <CircleCheck className="h-4 w-4 fill-emerald-600 text-white" aria-hidden="true" />{card.subtext}
                           </span>
-                        ) : card.subtext ? (
-                          <span className="text-slate-500">{card.subtext}</span>
                         ) : (
-                          <span className="text-slate-500">In the last 30 days</span>
+                          <span className={filled ? 'text-white/85' : 'text-slate-500'}>{subtext}</span>
                         )}
                       </div>
                     </div>
@@ -345,7 +396,7 @@ export default function SuperAdminHome() {
           <section className="overflow-hidden rounded-3xl bg-white shadow-[0_1px_2px_rgb(15_40_30/0.04),0_14px_36px_-16px_rgb(15_40_30/0.18)] ring-1 ring-slate-200/60 lg:col-span-2">
             <div className="flex flex-wrap items-center justify-between gap-[12px] px-[20px] pt-6 pb-[16px] sm:px-7">
               <div className="flex flex-wrap items-center gap-[16px]">
-                <h2 className="flex items-center gap-[12px] font-display text-2xl font-bold tracking-tight text-slate-900">
+                <h2 className="mb-0 flex items-center gap-[12px] text-[19px] font-semibold tracking-[-0.01em] text-slate-900">
                   <Users className="h-7 w-7 fill-amber-400 text-amber-500" aria-hidden="true" />
                   {view === 'archived' ? 'Archived Leads' : 'Recent Leads'}
                 </h2>
@@ -376,22 +427,21 @@ export default function SuperAdminHome() {
             ) : recentLeads.length === 0 ? (
               <EmptyState compact title="No leads found" description={view === 'archived' ? 'Archived leads will appear here.' : 'New leads from every agency will appear here.'} />
             ) : (
-              <div className="overflow-x-auto px-[12px] pb-[16px] sm:px-5">
-                <table className="w-full min-w-[640px] border-separate border-spacing-0 text-sm">
+              <div className={gg.table.wrap}>
+                <table className={cn(gg.table.table, 'min-w-[640px]')}>
                   <thead>
                     <tr>
-                      {['Business', 'Type', 'Coverage', 'Submitted', 'Agent', 'Status'].map((h, i, all) => (
-                        <th key={h} scope="col" className={cn('bg-slate-50 px-[12px] py-[12px] text-left text-xs font-semibold uppercase tracking-wide text-slate-600',
-                          i === 0 && 'rounded-l-xl', i === all.length - 1 && 'rounded-r-xl')}>{h}</th>
+                      {['Business', 'Type', 'Coverage', 'Submitted', 'Agent', 'Status'].map((h) => (
+                        <th key={h} scope="col" className={gg.table.th}>{h}</th>
                       ))}
                     </tr>
                   </thead>
                   <tbody>
                     {recentLeads.map((lead) => {
                       const st = STATUS_CONFIG[lead.status] || { label: lead.status, tone: 'neutral' as Tone };
-                      const td = 'border-b border-slate-100 px-[12px] py-3.5 align-middle group-last/row:border-b-0';
+                      const td = gg.table.td;
                       return (
-                        <tr key={lead.id} className="group/row transition-colors hover:bg-emerald-50/40">
+                        <tr key={lead.id} className={gg.table.row}>
                           <td className={td}>
                             <button
                               type="button"
@@ -427,7 +477,7 @@ export default function SuperAdminHome() {
           {/* Recent Activity */}
           <section className="overflow-hidden rounded-3xl bg-white shadow-[0_1px_2px_rgb(15_40_30/0.04),0_14px_36px_-16px_rgb(15_40_30/0.18)] ring-1 ring-slate-200/60">
             <div className="mx-[20px] border-b border-slate-100 pt-6 pb-[16px] sm:mx-7">
-              <h2 className="flex items-center gap-[12px] font-display text-2xl font-bold tracking-tight text-slate-900">
+              <h2 className="mb-0 flex items-center gap-[12px] text-[19px] font-semibold tracking-[-0.01em] text-slate-900">
                 <Zap className="h-6 w-6 fill-amber-400 text-amber-500" aria-hidden="true" />
                 Recent Activity
               </h2>
